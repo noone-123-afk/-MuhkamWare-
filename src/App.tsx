@@ -100,13 +100,13 @@ const HomeView: React.FC = () => {
           </p>
 
           <div className="flex flex-wrap items-center gap-3">
-            <a
-              href="#departments"
+            <Link
+              to={localizedPath('/departments')}
               className="inline-flex items-center gap-2.5 px-6 py-3 text-sm font-semibold text-white bg-[#122D4A] hover:bg-[#0D2136] transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C89B3C]"
             >
               <span>{t.home.heroCta}</span>
               <ForwardArrow className="w-4 h-4" />
-            </a>
+            </Link>
 
             <Link
               to={localizedPath('/methodology')}
@@ -292,15 +292,49 @@ const HomeView: React.FC = () => {
           </div>
         </div>
       </section>
+    </div>
+  );
+};
 
-      {/* Main 4 Departments Section with Readiness Status & Ready Tools */}
-      <section id="departments" className="pt-2">
+const DepartmentsView: React.FC = () => {
+  const { lang, t, localizedPath } = useLanguage();
+  const isAr = lang === 'ar';
+  const BackArrow = isAr ? ArrowRight : ArrowLeft;
+  const ForwardArrow = isAr ? ArrowLeft : ArrowRight;
+
+  return (
+    <div className="max-w-[1200px] mx-auto px-6 py-12 lg:py-16 space-y-10">
+      {/* Breadcrumb & Return */}
+      <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-[#E3E0D8]">
+        <div className="flex items-center gap-2 text-xs text-[#5A6B7C]">
+          <Link to={localizedPath('/')} className="hover:text-[#122D4A] transition-colors">
+            {t.nav.home}
+          </Link>
+          <span aria-hidden="true">/</span>
+          <span className="text-[#122D4A] font-semibold">{t.nav.departments}</span>
+        </div>
+
+        <Link
+          to={localizedPath('/')}
+          className="inline-flex items-center gap-2 text-xs font-semibold text-[#122D4A] hover:underline underline-offset-4 whitespace-nowrap shrink-0"
+        >
+          <BackArrow className="w-3.5 h-3.5" />
+          <span>{isAr ? 'العودة إلى الرئيسية' : 'Back to Home'}</span>
+        </Link>
+      </div>
+
+      {/* Main Departments & Readiness Status Header */}
+      <section aria-labelledby="departments-page-title">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
           <div>
-            <h2 className="text-2xl sm:text-3xl font-bold text-[#122D4A]">
+            <h1
+              id="departments-page-title"
+              style={{ textWrap: 'balance' }}
+              className="text-3xl sm:text-4xl font-bold text-[#122D4A]"
+            >
               {t.home.departmentsTitle}
-            </h2>
-            <p className="text-sm text-[#5A6B7C] mt-2">
+            </h1>
+            <p className="text-sm sm:text-base text-[#5A6B7C] mt-2 max-w-[65ch]">
               {t.home.departmentsSubtitle}
             </p>
           </div>
@@ -322,42 +356,42 @@ const HomeView: React.FC = () => {
                 className="bg-white border border-[#E3E0D8] hover:border-[#122D4A] p-7 transition-colors duration-150 flex flex-col justify-between"
               >
                 <div>
-                  <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-                    <div className="flex items-center gap-3">
-                      <span className="w-10 h-10 bg-[#F4F2EC] border border-[#E3E0D8] flex items-center justify-center shrink-0">
-                        {DEPARTMENT_ICONS[dept.id]}
+                  <div className="flex items-center gap-3 mb-4">
+                    <span className="w-10 h-10 bg-[#F4F2EC] border border-[#E3E0D8] flex items-center justify-center shrink-0">
+                      {DEPARTMENT_ICONS[dept.id]}
+                    </span>
+                    <div>
+                      <span className="font-mono-num text-xs font-semibold text-[#9E7823] block">
+                        {dept.index}
                       </span>
-                      <div>
-                        <span className="font-mono-num text-xs font-semibold text-[#9E7823] block">
-                          {dept.index}
-                        </span>
-                        <span
-                          className={`text-[11px] font-medium text-[#5A6B7C] ${
-                            isAr ? 'font-latin' : 'font-arabic'
-                          }`}
-                        >
-                          {secondaryTitle}
-                        </span>
-                      </div>
+                      <span
+                        className={`text-[11px] font-medium text-[#5A6B7C] ${
+                          isAr ? 'font-latin' : 'font-arabic'
+                        }`}
+                      >
+                        {secondaryTitle}
+                      </span>
                     </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                    <h2 className="text-xl font-bold text-[#122D4A]">
+                      <Link
+                        to={localizedPath(`/departments/${dept.slug}`)}
+                        className="hover:underline underline-offset-4"
+                      >
+                        {title}
+                      </Link>
+                    </h2>
 
                     <span
-                      className={`px-2.5 py-1 text-[11px] font-semibold border whitespace-nowrap ${
+                      className={`px-2.5 py-1 text-[11px] font-semibold border whitespace-nowrap shrink-0 ${
                         STATUS_STYLE[dept.status]
                       }`}
                     >
                       {statusText}
                     </span>
                   </div>
-
-                  <h3 className="text-xl font-bold text-[#122D4A] mb-2">
-                    <Link
-                      to={localizedPath(`/departments/${dept.slug}`)}
-                      className="hover:underline underline-offset-4"
-                    >
-                      {title}
-                    </Link>
-                  </h3>
 
                   <p className="text-sm leading-relaxed text-[#4A5E73] mb-5">
                     {summary}
@@ -417,10 +451,12 @@ const DepartmentView: React.FC<{ forcedSlug?: string }> = ({ forcedSlug }) => {
     return <Navigate to={localizedPath('/')} replace />;
   }
 
-  const BackArrow = lang === 'ar' ? ArrowRight : ArrowLeft;
+  const isAr = lang === 'ar';
+  const BackArrow = isAr ? ArrowRight : ArrowLeft;
   const title = getDepartmentTitle(department, lang);
-  const secondaryTitle = lang === 'ar' ? department.titleEn : department.titleAr;
+  const secondaryTitle = isAr ? department.titleEn : department.titleAr;
   const summary = getDepartmentSummary(department, lang);
+  const currentStatusText = isAr ? department.statusAr : department.statusEn;
 
   return (
     <div className="max-w-[1200px] mx-auto px-6 py-12 lg:py-16">
@@ -434,11 +470,18 @@ const DepartmentView: React.FC<{ forcedSlug?: string }> = ({ forcedSlug }) => {
             {t.nav.home}
           </Link>
           <span aria-hidden="true">/</span>
+          <Link
+            to={localizedPath('/departments')}
+            className="hover:text-[#122D4A] transition-colors"
+          >
+            {t.nav.departments}
+          </Link>
+          <span aria-hidden="true">/</span>
           <span className="text-[#122D4A] font-semibold">{title}</span>
         </div>
 
         <Link
-          to={localizedPath('/')}
+          to={localizedPath('/departments')}
           className="inline-flex items-center gap-2 text-xs font-semibold text-[#122D4A] hover:underline underline-offset-4 whitespace-nowrap shrink-0"
         >
           <BackArrow className="w-3.5 h-3.5" />
@@ -453,7 +496,7 @@ const DepartmentView: React.FC<{ forcedSlug?: string }> = ({ forcedSlug }) => {
             {department.index}
           </span>
           <span aria-hidden="true">·</span>
-          <span className={lang === 'ar' ? 'font-latin font-medium' : 'font-arabic font-medium'}>
+          <span className={isAr ? 'font-latin font-medium' : 'font-arabic font-medium'}>
             {secondaryTitle}
           </span>
         </div>
@@ -462,8 +505,17 @@ const DepartmentView: React.FC<{ forcedSlug?: string }> = ({ forcedSlug }) => {
           <div className="w-12 h-12 bg-white border border-[#E3E0D8] flex items-center justify-center shrink-0 mt-1">
             {DEPARTMENT_ICONS[department.id]}
           </div>
-          <div>
-            <h1 className="text-3xl font-bold text-[#122D4A] mb-3">{title}</h1>
+          <div className="flex-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-3 mb-3">
+              <h1 className="text-3xl font-bold text-[#122D4A]">{title}</h1>
+              <span
+                className={`px-2.5 py-1 text-[11px] font-semibold border whitespace-nowrap ${
+                  STATUS_STYLE[department.status]
+                }`}
+              >
+                {currentStatusText}
+              </span>
+            </div>
             <p className="text-base text-[#4A5E73] max-w-[65ch] leading-relaxed">
               {summary}
             </p>
@@ -479,20 +531,30 @@ const DepartmentView: React.FC<{ forcedSlug?: string }> = ({ forcedSlug }) => {
               <p className="text-xs font-medium text-[#5A6B7C] mb-3">
                 {t.department.switchHeading}
               </p>
-              <div className="flex flex-wrap gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                 {DEPARTMENTS.map((item) => {
                   const isCurrent = item.id === department.id;
+                  const itemStatus = isAr ? item.statusAr : item.statusEn;
                   return (
                     <Link
                       key={item.id}
                       to={localizedPath(`/departments/${item.slug}`)}
-                      className={`px-4 py-2 text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
+                      className={`p-3 border transition-colors flex items-center justify-between gap-2 ${
                         isCurrent
                           ? 'bg-[#122D4A] text-white border-[#122D4A]'
                           : 'bg-[#FAF9F6] text-[#122D4A] border-[#E3E0D8] hover:border-[#122D4A]'
                       }`}
                     >
-                      {item.index}. {getDepartmentTitle(item, lang)}
+                      <span className="text-xs font-semibold truncate">
+                        {item.index}. {getDepartmentTitle(item, lang)}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 text-[10px] font-semibold border whitespace-nowrap shrink-0 ${
+                          STATUS_STYLE[item.status]
+                        }`}
+                      >
+                        {itemStatus}
+                      </span>
                     </Link>
                   );
                 })}
@@ -516,20 +578,30 @@ const DepartmentView: React.FC<{ forcedSlug?: string }> = ({ forcedSlug }) => {
               <p className="text-xs font-medium text-[#5A6B7C] mb-3">
                 {t.department.switchHeading}
               </p>
-              <div className="flex flex-wrap gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                 {DEPARTMENTS.map((item) => {
                   const isCurrent = item.id === department.id;
+                  const itemStatus = isAr ? item.statusAr : item.statusEn;
                   return (
                     <Link
                       key={item.id}
                       to={localizedPath(`/departments/${item.slug}`)}
-                      className={`px-4 py-2 text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
+                      className={`p-3 border transition-colors flex items-center justify-between gap-2 ${
                         isCurrent
                           ? 'bg-[#122D4A] text-white border-[#122D4A]'
                           : 'bg-[#FAF9F6] text-[#122D4A] border-[#E3E0D8] hover:border-[#122D4A]'
                       }`}
                     >
-                      {item.index}. {getDepartmentTitle(item, lang)}
+                      <span className="text-xs font-semibold truncate">
+                        {item.index}. {getDepartmentTitle(item, lang)}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 text-[10px] font-semibold border whitespace-nowrap shrink-0 ${
+                          STATUS_STYLE[item.status]
+                        }`}
+                      >
+                        {itemStatus}
+                      </span>
                     </Link>
                   );
                 })}
@@ -677,6 +749,7 @@ const LocalizedShell: React.FC = () => {
             element={<DepartmentView forcedSlug="industrial-engineering" />}
           />
           <Route path="downloads" element={<IEDownloadsHub standalone />} />
+          <Route path="departments" element={<DepartmentsView />} />
           <Route path="departments/:slug" element={<DepartmentView />} />
           <Route path="*" element={<Navigate to="." replace />} />
         </Routes>
@@ -700,6 +773,10 @@ export default function App() {
             <Route
               path="/downloads"
               element={<Navigate to={`/${defaultLang}/downloads`} replace />}
+            />
+            <Route
+              path="/departments"
+              element={<Navigate to={`/${defaultLang}/departments`} replace />}
             />
             <Route
               path="/departments/:slug"

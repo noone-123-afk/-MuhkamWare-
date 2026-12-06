@@ -55,8 +55,8 @@ export const AuditMethodologyView: React.FC = () => {
         'لا تُنشر أي أداة محاسبية أو عمالية أو إدارية بأرقام أو نسب تقديرية غير مدققة. كل قسم يعرض حالته الحقيقية بوضوح: «متاح الآن» للأدوات المختبرة، و«قيد التدقيق والإعداد» أو «قريباً» للأقسام الجاري بناؤها وتدقيق لوائحها.',
       descEn:
         'No accounting, payroll, or operational model is published with unverified placeholder assumptions. Every department explicitly displays its verified status: Available Now for audited tools, and Under Audit & Setup or Coming Soon for workspaces in progress.',
-      evidenceAr: 'تطبيق فعلي: مؤشرات الحالة أسفل بطاقات الأقسام الأربعة في الصفحة الرئيسية.',
-      evidenceEn: 'Live Implementation: Explicit status indicators on all four department cards on Home.',
+      evidenceAr: 'تطبيق فعلي: مؤشرات الجاهزية بجانب كل قسم في صفحة الأقسام الرئيسية.',
+      evidenceEn: 'Live Implementation: Readiness status indicators alongside every department on the Departments page.',
     },
   ];
 

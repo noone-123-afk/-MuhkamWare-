@@ -15,6 +15,7 @@ export interface TranslationSchema {
     ariaLabel: string;
     mobileAriaLabel: string;
     home: string;
+    departments: string;
     methodology: string;
     openMenu: string;
     closeMenu: string;
@@ -159,6 +160,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationSchema> = {
       ariaLabel: 'الأقسام الرئيسية',
       mobileAriaLabel: 'قائمة التنقل للهواتف',
       home: 'الرئيسية',
+      departments: 'الأقسام الرئيسية',
       methodology: 'منهجية التدقيق',
       openMenu: 'فتح القائمة',
       closeMenu: 'إغلاق القائمة',
@@ -305,6 +307,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationSchema> = {
       ariaLabel: 'Main Departments',
       mobileAriaLabel: 'Mobile Navigation Menu',
       home: 'Home',
+      departments: 'Main Departments',
       methodology: 'Audit Standards',
       openMenu: 'Open Menu',
       closeMenu: 'Close Menu',
