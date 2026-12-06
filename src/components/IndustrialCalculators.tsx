@@ -1,0 +1,1625 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  Calculator,
+  Check,
+  Download,
+  ExternalLink,
+  RotateCcw,
+} from 'lucide-react';
+import { useLanguage } from '../contexts/LanguageContext';
+import { IE_EXCEL_TEMPLATES } from '../data/ieExtras';
+import { downloadIETemplateXlsx } from '../utils/ieTemplatesExcel';
+
+export type IndustrialCalculatorTab = 'all' | 'eoq' | 'oee' | 'mtbf' | 'npv';
+
+/* ============================================================================
+ * Pure Calculation Engines: EOQ, OEE, and MTBF
+ * ============================================================================ */
+
+function safeNum(val: number, fallback = 0): number {
+  return Number.isFinite(val) ? val : fallback;
+}
+
+export interface OeeInput {
+  plannedMin: number;
+  downtimeMin: number;
+  idealCycleSec: number;
+  totalUnits: number;
+  goodUnits: number;
+}
+
+export interface OeeResult {
+  operatingMin: number;
+  availability: number;
+  performance: number;
+  quality: number;
+  oee: number;
+  defectUnits: number;
+  validCounts: boolean;
+  worldClass: boolean;
+  minPillar: 'availability' | 'performance' | 'quality';
+}
+
+export function calculateOEE(input: OeeInput): OeeResult {
+  const planned = Math.max(1, safeNum(input.plannedMin, 1));
+  const down = Math.max(0, Math.min(planned, safeNum(input.downtimeMin, 0)));
+  const operatingMin = Math.max(0, planned - down);
+  const total = Math.max(0, safeNum(input.totalUnits, 0));
+  const good = Math.max(0, safeNum(input.goodUnits, 0));
+  const cycle = Math.max(0.1, safeNum(input.idealCycleSec, 0.1));
+
+  const availability = operatingMin / planned;
+  const rawPerformance =
+    operatingMin > 0 ? (cycle * total) / (operatingMin * 60) : 0;
+  const quality = total > 0 ? Math.min(1, good / total) : 0;
+  const oee = availability * Math.min(1.5, rawPerformance) * quality;
+
+  const validCounts =
+    good <= total && down <= planned && rawPerformance <= 1.0001;
+  const worldClass = oee >= 0.85;
+
+  const minPillar: OeeResult['minPillar'] =
+    availability <= rawPerformance && availability <= quality
+      ? 'availability'
+      : rawPerformance <= quality
+      ? 'performance'
+      : 'quality';
+
+  return {
+    operatingMin,
+    availability,
+    performance: rawPerformance,
+    quality,
+    oee,
+    defectUnits: Math.max(0, total - good),
+    validCounts,
+    worldClass,
+    minPillar,
+  };
+}
+
+export interface EoqInput {
+  annualDemand: number;
+  orderCost: number;
+  holdingCost: number;
+  leadTimeDays: number;
+  dailyStdDev: number;
+  serviceZ: number;
+  workingDays: number;
+}
+
+export interface EoqResult {
+  eoqUnits: number;
+  ordersPerYear: number;
+  cycleDays: number;
+  annualOrderCost: number;
+  annualHoldCost: number;
+  totalInventoryCost: number;
+  safetyStock: number;
+  rop: number;
+  balancePass: boolean;
+}
+
+export function calculateEOQ(input: EoqInput): EoqResult {
+  const D = Math.max(1, safeNum(input.annualDemand, 1));
+  const S = Math.max(0.01, safeNum(input.orderCost, 0.01));
+  const H = Math.max(0.01, safeNum(input.holdingCost, 0.01));
+  const L = Math.max(0, safeNum(input.leadTimeDays, 0));
+  const sigma = Math.max(0, safeNum(input.dailyStdDev, 0));
+  const Z = Math.max(0, safeNum(input.serviceZ, 1.65));
+  const W = Math.max(1, safeNum(input.workingDays, 300));
+
+  const eoqExact = Math.sqrt((2 * D * S) / H);
+  const eoqUnits = Math.round(eoqExact);
+  const ordersPerYear = D / eoqExact;
+  const cycleDays = W / ordersPerYear;
+
+  const annualOrderCost = (D / eoqExact) * S;
+  const annualHoldCost = (eoqExact / 2) * H;
+  const totalInventoryCost = annualOrderCost + annualHoldCost;
+
+  const avgDailyDemand = D / W;
+  const safetyStock = Math.round(Z * sigma * Math.sqrt(L));
+  const rop = Math.round(avgDailyDemand * L + safetyStock);
+  const balanceDiff = Math.abs(annualOrderCost - annualHoldCost);
+
+  return {
+    eoqUnits,
+    ordersPerYear,
+    cycleDays,
+    annualOrderCost,
+    annualHoldCost,
+    totalInventoryCost,
+    safetyStock,
+    rop,
+    balancePass: balanceDiff < 0.5,
+  };
+}
+
+export interface MtbfInput {
+  horizonHours: number;
+  failures: number;
+  repairHours: number;
+  missionHours: number;
+}
+
+export interface MtbfResult {
+  netUptime: number;
+  mtbf: number;
+  mttr: number;
+  availability: number;
+  failureRate: number;
+  missionRel: number;
+  valid: boolean;
+}
+
+export function calculateMTBF(input: MtbfInput): MtbfResult {
+  const H = Math.max(1, safeNum(input.horizonHours, 1));
+  const n = Math.max(1, safeNum(input.failures, 1));
+  const R = Math.max(0, Math.min(H, safeNum(input.repairHours, 0)));
+  const t = Math.max(0, safeNum(input.missionHours, 0));
+
+  const netUptime = Math.max(0, H - R);
+  const mtbf = netUptime / n;
+  const mttr = R / n;
+  const availability = mtbf + mttr > 0 ? mtbf / (mtbf + mttr) : 0;
+  const failureRate = mtbf > 0 ? 1 / mtbf : 0;
+  const missionRel = mtbf > 0 ? Math.exp(-t / mtbf) : 0;
+
+  return {
+    netUptime,
+    mtbf,
+    mttr,
+    availability,
+    failureRate,
+    missionRel,
+    valid: R < H,
+  };
+}
+
+export interface NpvInput {
+  capex: number;
+  annualSavings: number;
+  discountRatePct: number;
+  years: number;
+}
+
+export interface NpvResult {
+  npv: number;
+  totalDiscountedInflow: number;
+  simplePayback: number | null;
+  discountedPayback: number | null;
+  irrPct: number | null;
+  bcr: number;
+  euaw: number;
+  viable: boolean;
+  valid: boolean;
+}
+
+export function calculateNPVPayback(input: NpvInput): NpvResult {
+  const capex = Math.max(0, safeNum(input.capex, 0));
+  const annualCF = safeNum(input.annualSavings, 0);
+  const rate = Math.max(0, Math.min(1, safeNum(input.discountRatePct, 0) / 100));
+  const years = Math.max(1, Math.min(50, Math.round(safeNum(input.years, 1))));
+
+  let npv = -capex;
+  let totalDiscountedInflow = 0;
+  let cumSimple = -capex;
+  let cumDisc = -capex;
+  let simplePayback: number | null = capex === 0 ? 0 : null;
+  let discountedPayback: number | null = capex === 0 ? 0 : null;
+
+  for (let t = 1; t <= years; t++) {
+    const discFactor = Math.pow(1 + rate, t);
+    const discCF = annualCF / discFactor;
+
+    const prevSimple = cumSimple;
+    cumSimple += annualCF;
+    if (simplePayback === null && cumSimple >= 0 && annualCF > 0) {
+      simplePayback = t - 1 + Math.abs(prevSimple) / annualCF;
+    }
+
+    const prevDisc = cumDisc;
+    cumDisc += discCF;
+    if (discountedPayback === null && cumDisc >= 0 && discCF > 0) {
+      discountedPayback = t - 1 + Math.abs(prevDisc) / discCF;
+    }
+
+    totalDiscountedInflow += discCF;
+    npv += discCF;
+  }
+
+  // Numerical IRR via bisection when cashflows cross zero
+  let irrPct: number | null = null;
+  if (capex > 0 && annualCF > 0 && annualCF * years > capex) {
+    const npvAt = (r: number) => {
+      let val = -capex;
+      for (let t = 1; t <= years; t++) {
+        val += annualCF / Math.pow(1 + r, t);
+      }
+      return val;
+    };
+    let lo = 0.0001;
+    let hi = 5.0;
+    if (npvAt(lo) > 0 && npvAt(hi) < 0) {
+      for (let i = 0; i < 60; i++) {
+        const mid = (lo + hi) / 2;
+        if (npvAt(mid) > 0) lo = mid;
+        else hi = mid;
+      }
+      irrPct = ((lo + hi) / 2) * 100;
+    }
+  }
+
+  const bcr = capex > 0 ? totalDiscountedInflow / capex : annualCF > 0 ? Infinity : 0;
+  const crf =
+    rate > 0
+      ? (rate * Math.pow(1 + rate, years)) / (Math.pow(1 + rate, years) - 1)
+      : 1 / years;
+  const euaw = npv * crf;
+
+  return {
+    npv,
+    totalDiscountedInflow,
+    simplePayback,
+    discountedPayback,
+    irrPct,
+    bcr,
+    euaw,
+    viable: npv > 0,
+    valid: years >= 1 && capex >= 0,
+  };
+}
+
+/* ============================================================================
+ * Individual Calculator Panels (OEE, EOQ, MTBF)
+ * ============================================================================ */
+
+interface CalcProps {
+  isAr: boolean;
+}
+
+export const OeeCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
+  const [plannedMin, setPlannedMin] = useState(480);
+  const [downtimeMin, setDowntimeMin] = useState(36);
+  const [idealCycleSec, setIdealCycleSec] = useState(30);
+  const [totalUnits, setTotalUnits] = useState(820);
+  const [goodUnits, setGoodUnits] = useState(798);
+
+  const resetDefaults = () => {
+    setPlannedMin(480);
+    setDowntimeMin(36);
+    setIdealCycleSec(30);
+    setTotalUnits(820);
+    setGoodUnits(798);
+  };
+
+  const [downloadingFactory, setDownloadingFactory] = useState(false);
+
+  const metrics = useMemo(
+    () =>
+      calculateOEE({
+        plannedMin,
+        downtimeMin,
+        idealCycleSec,
+        totalUnits,
+        goodUnits,
+      }),
+    [plannedMin, downtimeMin, idealCycleSec, totalUnits, goodUnits]
+  );
+
+  const sixLosses = useMemo(() => {
+    const availLossMin = Math.max(0, Math.min(plannedMin, downtimeMin));
+    const idealTotalMin = (idealCycleSec * totalUnits) / 60;
+    const perfLossMin = Math.max(0, metrics.operatingMin - idealTotalMin);
+    const qualLossMin = (metrics.defectUnits * idealCycleSec) / 60;
+    const productiveMin = Math.max(0, (goodUnits * idealCycleSec) / 60);
+    return { availLossMin, perfLossMin, qualLossMin, productiveMin };
+  }, [plannedMin, downtimeMin, idealCycleSec, totalUnits, goodUnits, metrics]);
+
+  const handleDownloadFactoryOee = async () => {
+    const spec = IE_EXCEL_TEMPLATES.find((t) => t.id === 'factory-oee-six-losses');
+    if (!spec) return;
+    try {
+      setDownloadingFactory(true);
+      await downloadIETemplateXlsx(spec, isAr ? 'ar' : 'en');
+    } finally {
+      setDownloadingFactory(false);
+    }
+  };
+
+  return (
+    <div className="bg-[#FAF9F6] border border-[#E3E0D8] p-6 space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E3E0D8]">
+        <div>
+          <span className="text-[11px] font-semibold text-[#9E7823] block">
+            {isAr
+              ? 'أداة تفاعلية مدمجة · المحور 02 (التخطيط والتحكم في الإنتاج PPC)'
+              : 'Interactive Calculator · Axis 02 (Production Planning & Control)'}
+          </span>
+          <h4 className="text-base font-bold text-[#122D4A]">
+            {isAr
+              ? 'حاسبة الفعالية الشاملة للمعدات (OEE) وتحليل الخسائر الست الكبرى'
+              : 'Overall Equipment Effectiveness (OEE) & Six Big Losses'}
+          </h4>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={downloadingFactory}
+            onClick={handleDownloadFactoryOee}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-[#122D4A] text-white hover:bg-[#0D2136] disabled:opacity-60"
+          >
+            <Download className="w-3.5 h-3.5 text-[#E6C770]" />
+            <span>
+              {isAr
+                ? 'نموذج المصانع (4 أوراق · .xlsx)'
+                : 'Factory 4-Tab OEE (.xlsx)'}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={resetDefaults}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-[#E3E0D8] hover:border-[#122D4A] text-[#122D4A]"
+          >
+            <RotateCcw className="w-3 h-3" />
+            <span>{isAr ? 'مثال قياسي' : 'Reset Example'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Inputs (#EEF4FB editable style) */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+        <label className="block bg-white border border-[#E3E0D8] p-3">
+          <span className="block text-[11px] font-semibold text-[#5A6B7C] mb-1">
+            {isAr ? 'الوقت المخطط (دقيقة)' : 'Planned Time (min)'}
+          </span>
+          <input
+            type="number"
+            min={1}
+            value={plannedMin}
+            onChange={(e) => setPlannedMin(Number(e.target.value))}
+            className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:outline-none focus:border-[#122D4A]"
+          />
+        </label>
+
+        <label className="block bg-white border border-[#E3E0D8] p-3">
+          <span className="block text-[11px] font-semibold text-[#5A6B7C] mb-1">
+            {isAr ? 'التوقفات (دقيقة)' : 'Downtime Loss (min)'}
+          </span>
+          <input
+            type="number"
+            min={0}
+            value={downtimeMin}
+            onChange={(e) => setDowntimeMin(Number(e.target.value))}
+            className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:outline-none focus:border-[#122D4A]"
+          />
+        </label>
+
+        <label className="block bg-white border border-[#E3E0D8] p-3">
+          <span className="block text-[11px] font-semibold text-[#5A6B7C] mb-1">
+            {isAr ? 'الزمن المثالي للدورة (ث)' : 'Ideal Cycle (sec/unit)'}
+          </span>
+          <input
+            type="number"
+            min={0.1}
+            step={0.5}
+            value={idealCycleSec}
+            onChange={(e) => setIdealCycleSec(Number(e.target.value))}
+            className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:outline-none focus:border-[#122D4A]"
+          />
+        </label>
+
+        <label className="block bg-white border border-[#E3E0D8] p-3">
+          <span className="block text-[11px] font-semibold text-[#5A6B7C] mb-1">
+            {isAr ? 'إجمالي الوحدات المنتجة' : 'Total Units Produced'}
+          </span>
+          <input
+            type="number"
+            min={0}
+            value={totalUnits}
+            onChange={(e) => setTotalUnits(Number(e.target.value))}
+            className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:outline-none focus:border-[#122D4A]"
+          />
+        </label>
+
+        <label className="block bg-white border border-[#E3E0D8] p-3">
+          <span className="block text-[11px] font-semibold text-[#5A6B7C] mb-1">
+            {isAr ? 'الوحدات السليمة' : 'Good Units'}
+          </span>
+          <input
+            type="number"
+            min={0}
+            value={goodUnits}
+            onChange={(e) => setGoodUnits(Number(e.target.value))}
+            className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:outline-none focus:border-[#122D4A]"
+          />
+        </label>
+      </div>
+
+      {/* Outputs */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-white border border-[#E3E0D8] p-4">
+          <span className="block text-[11px] text-[#5A6B7C]">
+            {isAr ? 'التوافر (Availability)' : 'Availability'}
+          </span>
+          <span className="font-mono-num text-xl font-bold text-[#122D4A]">
+            {(metrics.availability * 100).toFixed(1)}%
+          </span>
+          <span className="block text-[11px] font-mono-num text-[#5A6B7C] mt-0.5">
+            {isAr
+              ? `تشغيل: ${metrics.operatingMin} د`
+              : `Run: ${metrics.operatingMin} min`}
+          </span>
+        </div>
+
+        <div className="bg-white border border-[#E3E0D8] p-4">
+          <span className="block text-[11px] text-[#5A6B7C]">
+            {isAr ? 'الأداء (Performance)' : 'Performance'}
+          </span>
+          <span className="font-mono-num text-xl font-bold text-[#122D4A]">
+            {(metrics.performance * 100).toFixed(1)}%
+          </span>
+          <span className="block text-[11px] text-[#5A6B7C] mt-0.5">
+            {isAr ? 'سرعة الإنتاج الفعلية' : 'Speed vs ideal cycle'}
+          </span>
+        </div>
+
+        <div className="bg-white border border-[#E3E0D8] p-4">
+          <span className="block text-[11px] text-[#5A6B7C]">
+            {isAr ? 'الجودة (Quality)' : 'Quality'}
+          </span>
+          <span className="font-mono-num text-xl font-bold text-[#122D4A]">
+            {(metrics.quality * 100).toFixed(1)}%
+          </span>
+          <span className="block text-[11px] font-mono-num text-[#5A6B7C] mt-0.5">
+            {isAr
+              ? `معيب: ${metrics.defectUnits}`
+              : `Rejects: ${metrics.defectUnits}`}
+          </span>
+        </div>
+
+        <div
+          className={`p-4 border ${
+            metrics.worldClass
+              ? 'bg-[#E6F4EA] border-[#CEEAD6]'
+              : 'bg-[#FFF8E1] border-[#E6C770]'
+          }`}
+        >
+          <span className="block text-[11px] font-semibold text-[#122D4A]">
+            {isAr ? 'النتيجة النهائية OEE' : 'Overall OEE'}
+          </span>
+          <span
+            className={`font-mono-num text-2xl font-bold ${
+              metrics.worldClass ? 'text-[#137333]' : 'text-[#9E7823]'
+            }`}
+          >
+            {(metrics.oee * 100).toFixed(1)}%
+          </span>
+          <span className="block text-[11px] text-[#4A5E73] mt-0.5">
+            {metrics.worldClass
+              ? isAr
+                ? 'مستوى عالمي (≥ 85%)'
+                : 'World-Class (≥ 85%)'
+              : isAr
+              ? 'المعيار العالمي: 85%'
+              : 'World-Class target: 85%'}
+          </span>
+        </div>
+      </div>
+
+      {/* Non-Overlapping Six Big Losses Minute Breakdown */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-white border border-[#E3E0D8] p-3">
+          <span className="block text-[10px] font-semibold text-[#5A6B7C]">
+            {isAr ? '1-2 · خسائر التوافر (أعطال/تبديل)' : '1-2 · Availability Loss'}
+          </span>
+          <span className="font-mono-num text-base font-bold text-[#C5221F]">
+            -{sixLosses.availLossMin.toFixed(1)} {isAr ? 'دقيقة' : 'min'}
+          </span>
+        </div>
+        <div className="bg-white border border-[#E3E0D8] p-3">
+          <span className="block text-[10px] font-semibold text-[#5A6B7C]">
+            {isAr ? '3-4 · خسائر الأداء (سرعة/انحشار)' : '3-4 · Performance Loss'}
+          </span>
+          <span className="font-mono-num text-base font-bold text-[#9E7823]">
+            -{sixLosses.perfLossMin.toFixed(1)} {isAr ? 'دقيقة' : 'min'}
+          </span>
+        </div>
+        <div className="bg-white border border-[#E3E0D8] p-3">
+          <span className="block text-[10px] font-semibold text-[#5A6B7C]">
+            {isAr ? '5-6 · خسائر الجودة (خردة/إقلاع)' : '5-6 · Quality Loss'}
+          </span>
+          <span className="font-mono-num text-base font-bold text-[#9E7823]">
+            -{sixLosses.qualLossMin.toFixed(1)} {isAr ? 'دقيقة' : 'min'}
+          </span>
+        </div>
+        <div className="bg-[#F0FAF3] border border-[#CEEAD6] p-3">
+          <span className="block text-[10px] font-semibold text-[#137333]">
+            {isAr ? 'الوقت المنتج الصافي بالكامل' : 'Fully Productive Time'}
+          </span>
+          <span className="font-mono-num text-base font-bold text-[#137333]">
+            {sixLosses.productiveMin.toFixed(1)} {isAr ? 'دقيقة' : 'min'}
+          </span>
+        </div>
+      </div>
+
+      {/* Bottleneck Interpretation & Built-in Audit Verification */}
+      <div className="bg-white border border-[#E3E0D8] px-4 py-2.5 text-xs text-[#3B4E62]">
+        <span className="font-bold text-[#122D4A]">
+          {isAr
+            ? 'تشخيص القيد الأكبر في OEE: '
+            : 'Primary OEE Bottleneck Diagnosis: '}
+        </span>
+        {metrics.minPillar === 'availability'
+          ? isAr
+            ? 'التوافر (Availability) هو الأقل — ركّز على تقليل الأعطال وزمن التبديل (SMED / الصيانة الوقائية).'
+            : 'Availability is the limiting pillar — prioritize changeover speed (SMED) and unplanned downtime reduction.'
+          : metrics.minPillar === 'performance'
+          ? isAr
+            ? 'الأداء (Performance) هو الأقل — عالج التوقفات المصغرة وبطء سرعة التشغيل.'
+            : 'Performance is the limiting pillar — target micro-stops and speed losses.'
+          : isAr
+          ? 'الجودة (Quality) هي الأقل — فعّل الرقابة الإحصائية SPC وحصّن الخط ضد العيوب (Poka-Yoke).'
+          : 'Quality is the limiting pillar — reinforce SPC controls and Poka-Yoke defect prevention.'}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-2 border-t border-[#E3E0D8]">
+        <span
+          className={`inline-flex items-center gap-1.5 font-medium ${
+            metrics.validCounts ? 'text-[#137333]' : 'text-[#C5221F]'
+          }`}
+        >
+          {metrics.validCounts ? (
+            <Check className="w-3.5 h-3.5" />
+          ) : (
+            <AlertTriangle className="w-3.5 h-3.5" />
+          )}
+          <span>
+            {metrics.validCounts
+              ? isAr
+                ? 'فحص التدقيق: المدخلات متسقة وOEE = التوافر × الأداء × الجودة'
+                : 'Audit Pass: Inputs consistent and OEE = A × P × Q verified'
+              : isAr
+              ? 'تنبيه تدقيق: تحقق من أن الوحدات السليمة ≤ الإجمالي وأن الأداء ≤ 100%'
+              : 'Audit Alert: Verify Good Units ≤ Total Units and Performance ≤ 100%'}
+          </span>
+        </span>
+        <code dir="ltr" className="font-mono-num text-[11px] text-[#5A6B7C]">
+          OEE = Availability × Performance × Quality
+        </code>
+      </div>
+    </div>
+  );
+};
+
+export const EoqCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
+  const [annualDemand, setAnnualDemand] = useState(12000);
+  const [orderCost, setOrderCost] = useState(150);
+  const [holdingCost, setHoldingCost] = useState(4.5);
+  const [leadTimeDays, setLeadTimeDays] = useState(5);
+  const [dailyStdDev, setDailyStdDev] = useState(12);
+  const [serviceZ, setServiceZ] = useState(1.65);
+  const [workingDays, setWorkingDays] = useState(300);
+
+  const resetDefaults = () => {
+    setAnnualDemand(12000);
+    setOrderCost(150);
+    setHoldingCost(4.5);
+    setLeadTimeDays(5);
+    setDailyStdDev(12);
+    setServiceZ(1.65);
+    setWorkingDays(300);
+  };
+
+  const res = useMemo(
+    () =>
+      calculateEOQ({
+        annualDemand,
+        orderCost,
+        holdingCost,
+        leadTimeDays,
+        dailyStdDev,
+        serviceZ,
+        workingDays,
+      }),
+    [
+      annualDemand,
+      orderCost,
+      holdingCost,
+      leadTimeDays,
+      dailyStdDev,
+      serviceZ,
+      workingDays,
+    ]
+  );
+
+  return (
+    <div className="bg-[#FAF9F6] border border-[#E3E0D8] p-6 space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E3E0D8]">
+        <div>
+          <span className="text-[11px] font-semibold text-[#9E7823] block">
+            {isAr
+              ? 'أداة تفاعلية مدمجة · المحور 03 (إدارة المخزون والمستودعات)'
+              : 'Interactive Calculator · Axis 03 (Inventory & Warehouse Management)'}
+          </span>
+          <h4 className="text-base font-bold text-[#122D4A]">
+            {isAr
+              ? 'حاسبة الكمية الاقتصادية للطلب (EOQ) ومخزون الأمان ونقطة إعادة الطلب (ROP)'
+              : 'EOQ, Safety Stock & Reorder Point (ROP) Calculator'}
+          </h4>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <select
+            aria-label={
+              isAr ? 'أيام العمل السنوية' : 'Working Days per Year'
+            }
+            value={workingDays}
+            onChange={(e) => setWorkingDays(Number(e.target.value))}
+            className="px-2.5 py-1.5 text-xs font-mono-num font-semibold bg-white border border-[#E3E0D8] text-[#122D4A]"
+          >
+            <option value={300}>{isAr ? '300 يوم/سنة' : '300 days/yr'}</option>
+            <option value={365}>{isAr ? '365 يوم/سنة' : '365 days/yr'}</option>
+            <option value={250}>{isAr ? '250 يوم/سنة' : '250 days/yr'}</option>
+          </select>
+          <button
+            type="button"
+            onClick={resetDefaults}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-[#E3E0D8] hover:border-[#122D4A] text-[#122D4A]"
+          >
+            <RotateCcw className="w-3 h-3" />
+            <span>{isAr ? 'مثال قياسي' : 'Reset Example'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Inputs */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <label className="block bg-white border border-[#E3E0D8] p-3">
+          <span className="block text-[11px] font-semibold text-[#5A6B7C] mb-1">
+            {isAr ? 'الطلب السنوي (D)' : 'Annual Demand (D)'}
+          </span>
+          <input
+            type="number"
+            min={1}
+            value={annualDemand}
+            onChange={(e) => setAnnualDemand(Number(e.target.value))}
+            className="w-full px-2 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+          />
+        </label>
+
+        <label className="block bg-white border border-[#E3E0D8] p-3">
+          <span className="block text-[11px] font-semibold text-[#5A6B7C] mb-1">
+            {isAr ? 'تكلفة الإعداد / الطلب (S)' : 'Setup / Order Cost (S)'}
+          </span>
+          <input
+            type="number"
+            min={0.1}
+            step="any"
+            value={orderCost}
+            onChange={(e) => setOrderCost(Number(e.target.value))}
+            className="w-full px-2 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+          />
+        </label>
+
+        <label className="block bg-white border border-[#E3E0D8] p-3">
+          <span className="block text-[11px] font-semibold text-[#5A6B7C] mb-1">
+            {isAr ? 'تكلفة التخزين/وحدة (H)' : 'Holding Cost (H)'}
+          </span>
+          <input
+            type="number"
+            min={0.1}
+            step="any"
+            value={holdingCost}
+            onChange={(e) => setHoldingCost(Number(e.target.value))}
+            className="w-full px-2 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+          />
+        </label>
+
+        <label className="block bg-white border border-[#E3E0D8] p-3">
+          <span className="block text-[11px] font-semibold text-[#5A6B7C] mb-1">
+            {isAr ? 'مهلة التوريد (أيام)' : 'Lead Time (days)'}
+          </span>
+          <input
+            type="number"
+            min={0}
+            value={leadTimeDays}
+            onChange={(e) => setLeadTimeDays(Number(e.target.value))}
+            className="w-full px-2 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+          />
+        </label>
+
+        <label className="block bg-white border border-[#E3E0D8] p-3">
+          <span className="block text-[11px] font-semibold text-[#5A6B7C] mb-1">
+            {isAr ? 'انحراف الطلب اليومي (σ)' : 'Daily Demand σ'}
+          </span>
+          <input
+            type="number"
+            min={0}
+            step="any"
+            value={dailyStdDev}
+            onChange={(e) => setDailyStdDev(Number(e.target.value))}
+            className="w-full px-2 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+          />
+        </label>
+
+        <label className="block bg-white border border-[#E3E0D8] p-3">
+          <span className="block text-[11px] font-semibold text-[#5A6B7C] mb-1">
+            {isAr ? 'مستوى الخدمة (Z)' : 'Service Level (Z)'}
+          </span>
+          <select
+            value={serviceZ}
+            onChange={(e) => setServiceZ(Number(e.target.value))}
+            className="w-full px-2 py-1.5 text-xs font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+          >
+            <option value={1.28}>90% (Z=1.28)</option>
+            <option value={1.65}>95% (Z=1.65)</option>
+            <option value={2.33}>99% (Z=2.33)</option>
+          </select>
+        </label>
+      </div>
+
+      {/* Outputs */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-[#FFF8E1] border border-[#E6C770] p-4">
+          <span className="block text-[11px] font-semibold text-[#7A5B11]">
+            {isAr ? 'الكمية الاقتصادية EOQ' : 'Optimal Order (EOQ)'}
+          </span>
+          <span className="font-mono-num text-2xl font-bold text-[#122D4A]">
+            {res.eoqUnits.toLocaleString('en-US')}
+          </span>
+          <span className="block text-[11px] font-mono-num text-[#5A6B7C] mt-0.5">
+            {isAr
+              ? `${res.ordersPerYear.toFixed(1)} طلبية/سنة · كل ${res.cycleDays.toFixed(0)} يوم`
+              : `${res.ordersPerYear.toFixed(1)} orders/yr · every ${res.cycleDays.toFixed(0)}d`}
+          </span>
+        </div>
+
+        <div className="bg-white border border-[#E3E0D8] p-4">
+          <span className="block text-[11px] text-[#5A6B7C]">
+            {isAr ? 'نقطة إعادة الطلب (ROP)' : 'Reorder Point (ROP)'}
+          </span>
+          <span className="font-mono-num text-xl font-bold text-[#137333]">
+            {res.rop.toLocaleString('en-US')}
+          </span>
+          <span className="block text-[11px] text-[#5A6B7C] mt-0.5">
+            {isAr ? 'وحدة عند المخزون' : 'Trigger order level'}
+          </span>
+        </div>
+
+        <div className="bg-white border border-[#E3E0D8] p-4">
+          <span className="block text-[11px] text-[#5A6B7C]">
+            {isAr ? 'مخزون الأمان (Safety Stock)' : 'Safety Stock (SS)'}
+          </span>
+          <span className="font-mono-num text-xl font-bold text-[#122D4A]">
+            {res.safetyStock.toLocaleString('en-US')}
+          </span>
+          <span className="block text-[11px] text-[#5A6B7C] mt-0.5">
+            {isAr ? 'حماية ضد تذبذب الطلب' : 'Demand variance buffer'}
+          </span>
+        </div>
+
+        <div className="bg-white border border-[#E3E0D8] p-4">
+          <span className="block text-[11px] text-[#5A6B7C]">
+            {isAr
+              ? 'التكلفة السنوية المثلى (طلب+تخزين)'
+              : 'Total Annual Cost (Order+Hold)'}
+          </span>
+          <span className="font-mono-num text-xl font-bold text-[#122D4A]">
+            {res.totalInventoryCost.toLocaleString('en-US', {
+              maximumFractionDigits: 0,
+            })}
+          </span>
+          <span className="block text-[11px] font-mono-num text-[#5A6B7C] mt-0.5">
+            {isAr
+              ? `طلب: ${res.annualOrderCost.toFixed(0)} | تخزين: ${res.annualHoldCost.toFixed(0)}`
+              : `Order: ${res.annualOrderCost.toFixed(0)} | Hold: ${res.annualHoldCost.toFixed(0)}`}
+          </span>
+        </div>
+      </div>
+
+      {/* Logistics Policy Explanation */}
+      <div className="bg-white border border-[#E3E0D8] px-4 py-3 text-xs text-[#3B4E62] space-y-1">
+        <div className="font-bold text-[#122D4A]">
+          {isAr
+            ? 'التفسير اللوجستي لسياسة المخزون:'
+            : 'Inventory Policy Engineering Interpretation:'}
+        </div>
+        <p>
+          {isAr
+            ? `اطلب كمية تقارب ${res.eoqUnits.toLocaleString('en-US')} وحدة في كل دورة (بمعدل طلبية كل ${res.cycleDays.toFixed(1)} يوم عمل تقريباً) لموازنة تكلفة إصدار الطلبيات مع تكلفة التخزين.`
+            : `Order approximately ${res.eoqUnits.toLocaleString('en-US')} units per cycle (about once every ${res.cycleDays.toFixed(1)} working days) to minimize combined annual ordering and holding costs.`}
+        </p>
+        <p>
+          {isAr
+            ? `عند وصول رصيد المخزون المتاح إلى ${res.rop.toLocaleString('en-US')} وحدة (شاملاً مخزون الأمان ${res.safetyStock.toLocaleString('en-US')} وحدة)، أصدِر طلبية جديدة لتغطية الطلب خلال مهلة التوريد (${leadTimeDays} أيام).`
+            : `Trigger a replenishment order whenever inventory drops to ${res.rop.toLocaleString('en-US')} units (including ${res.safetyStock.toLocaleString('en-US')} units of safety stock) to cover the ${leadTimeDays}-day lead time.`}
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-2 border-t border-[#E3E0D8]">
+        <span className="inline-flex items-center gap-1.5 font-medium text-[#137333]">
+          <Check className="w-3.5 h-3.5" />
+          <span>
+            {res.balancePass
+              ? isAr
+                ? 'فحص التدقيق: تساوي تكلفة الطلب السنوية مع تكلفة التخزين عند نقطة EOQ المثلى'
+                : 'Audit Pass: Annual Ordering Cost equals Annual Holding Cost at exact EOQ'
+              : ''}
+          </span>
+        </span>
+        <code dir="ltr" className="font-mono-num text-[11px] text-[#5A6B7C]">
+          EOQ = √(2DS / H) | ROP = d̄·L + Z·σ·√L
+        </code>
+      </div>
+    </div>
+  );
+};
+
+export const ReliabilityCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
+  const [horizonHours, setHorizonHours] = useState(2000);
+  const [failures, setFailures] = useState(5);
+  const [repairHours, setRepairHours] = useState(25);
+  const [missionHours, setMissionHours] = useState(100);
+
+  const resetDefaults = () => {
+    setHorizonHours(2000);
+    setFailures(5);
+    setRepairHours(25);
+    setMissionHours(100);
+  };
+
+  const rel = useMemo(
+    () =>
+      calculateMTBF({
+        horizonHours,
+        failures,
+        repairHours,
+        missionHours,
+      }),
+    [horizonHours, failures, repairHours, missionHours]
+  );
+
+  return (
+    <div className="bg-[#FAF9F6] border border-[#E3E0D8] p-6 space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E3E0D8]">
+        <div>
+          <span className="text-[11px] font-semibold text-[#9E7823] block">
+            {isAr
+              ? 'أداة تفاعلية مدمجة · المحور 04 (هندسة الاعتمادية والصيانة)'
+              : 'Interactive Calculator · Axis 04 (Reliability & Maintenance Engineering)'}
+          </span>
+          <h4 className="text-base font-bold text-[#122D4A]">
+            {isAr
+              ? 'حاسبة الاعتمادية والتوافر (MTBF / MTTR & Inherent Availability)'
+              : 'Reliability & Inherent Availability Calculator (MTBF / MTTR)'}
+          </h4>
+        </div>
+
+        <button
+          type="button"
+          onClick={resetDefaults}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-[#E3E0D8] hover:border-[#122D4A] text-[#122D4A]"
+        >
+          <RotateCcw className="w-3 h-3" />
+          <span>{isAr ? 'مثال قياسي' : 'Reset Example'}</span>
+        </button>
+      </div>
+
+      {/* Inputs */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <label className="block bg-white border border-[#E3E0D8] p-3">
+          <span className="block text-[11px] font-semibold text-[#5A6B7C] mb-1">
+            {isAr
+              ? 'إجمالي ساعات التشغيل المراقبة'
+              : 'Observation Horizon (hrs)'}
+          </span>
+          <input
+            type="number"
+            min={1}
+            value={horizonHours}
+            onChange={(e) => setHorizonHours(Number(e.target.value))}
+            className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+          />
+        </label>
+
+        <label className="block bg-white border border-[#E3E0D8] p-3">
+          <span className="block text-[11px] font-semibold text-[#5A6B7C] mb-1">
+            {isAr ? 'عدد الأعطال المسجلة (n)' : 'Failure Count (n)'}
+          </span>
+          <input
+            type="number"
+            min={1}
+            value={failures}
+            onChange={(e) => setFailures(Number(e.target.value))}
+            className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+          />
+        </label>
+
+        <label className="block bg-white border border-[#E3E0D8] p-3">
+          <span className="block text-[11px] font-semibold text-[#5A6B7C] mb-1">
+            {isAr
+              ? 'مجموع ساعات الإصلاح والتوقف'
+              : 'Total Repair Downtime (hrs)'}
+          </span>
+          <input
+            type="number"
+            min={0}
+            step="any"
+            value={repairHours}
+            onChange={(e) => setRepairHours(Number(e.target.value))}
+            className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+          />
+        </label>
+
+        <label className="block bg-white border border-[#E3E0D8] p-3">
+          <span className="block text-[11px] font-semibold text-[#5A6B7C] mb-1">
+            {isAr ? 'زمن المهمة للاعتمادية R(t)' : 'Mission Time t (hrs)'}
+          </span>
+          <input
+            type="number"
+            min={0}
+            value={missionHours}
+            onChange={(e) => setMissionHours(Number(e.target.value))}
+            className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+          />
+        </label>
+      </div>
+
+      {/* Outputs */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-white border border-[#E3E0D8] p-4">
+          <span className="block text-[11px] text-[#5A6B7C]">
+            {isAr
+              ? 'متوسط الوقت بين الأعطال (MTBF)'
+              : 'Mean Time Between Failures'}
+          </span>
+          <span className="font-mono-num text-xl font-bold text-[#122D4A]">
+            {rel.mtbf.toFixed(1)} {isAr ? 'س' : 'hrs'}
+          </span>
+          <span className="block text-[11px] font-mono-num text-[#5A6B7C] mt-0.5">
+            λ = {rel.failureRate.toFixed(4)} /hr
+          </span>
+        </div>
+
+        <div className="bg-white border border-[#E3E0D8] p-4">
+          <span className="block text-[11px] text-[#5A6B7C]">
+            {isAr ? 'متوسط زمن الإصلاح (MTTR)' : 'Mean Time To Repair'}
+          </span>
+          <span className="font-mono-num text-xl font-bold text-[#122D4A]">
+            {rel.mttr.toFixed(2)} {isAr ? 'س' : 'hrs'}
+          </span>
+          <span className="block text-[11px] font-mono-num text-[#5A6B7C] mt-0.5">
+            {isAr
+              ? `صافي التشغيل: ${rel.netUptime} س`
+              : `Uptime: ${rel.netUptime} hrs`}
+          </span>
+        </div>
+
+        <div className="bg-[#E6F4EA] border border-[#CEEAD6] p-4">
+          <span className="block text-[11px] font-semibold text-[#137333]">
+            {isAr
+              ? 'التوافر الجوهري (Availability)'
+              : 'Inherent Availability (Ai)'}
+          </span>
+          <span className="font-mono-num text-2xl font-bold text-[#137333]">
+            {(rel.availability * 100).toFixed(2)}%
+          </span>
+          <span className="block text-[11px] text-[#4A5E73] mt-0.5">
+            MTBF / (MTBF + MTTR)
+          </span>
+        </div>
+
+        <div className="bg-[#FFF8E1] border border-[#E6C770] p-4">
+          <span className="block text-[11px] font-semibold text-[#7A5B11]">
+            {isAr
+              ? `الاعتمادية R(${missionHours}h)`
+              : `Mission Reliability R(${missionHours}h)`}
+          </span>
+          <span className="font-mono-num text-2xl font-bold text-[#122D4A]">
+            {(rel.missionRel * 100).toFixed(1)}%
+          </span>
+          <span className="block text-[11px] text-[#5A6B7C] mt-0.5">
+            {isAr ? 'احتمال التشغيل دون عطل' : 'Zero-failure probability'}
+          </span>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-2 border-t border-[#E3E0D8]">
+        <span className="inline-flex items-center gap-1.5 font-medium text-[#137333]">
+          <Check className="w-3.5 h-3.5" />
+          <span>
+            {rel.valid
+              ? isAr
+                ? 'فحص التدقيق: صافي التشغيل + زمن الإصلاح = إجمالي ساعات المراقبة'
+                : 'Audit Pass: Net Uptime + Repair Downtime = Total Observation Horizon'
+              : isAr
+              ? 'يرجى التحقق من أن ساعات الإصلاح أقل من إجمالي الساعات'
+              : 'Repair downtime must be less than total observation horizon'}
+          </span>
+        </span>
+        <code dir="ltr" className="font-mono-num text-[11px] text-[#5A6B7C]">
+          Ai = MTBF / (MTBF + MTTR) | R(t) = e^(-t/MTBF)
+        </code>
+      </div>
+    </div>
+  );
+};
+
+export const NpvPaybackCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
+  const [capex, setCapex] = useState(25000);
+  const [annualSavings, setAnnualSavings] = useState(4600);
+  const [discountRatePct, setDiscountRatePct] = useState(8);
+  const [years, setYears] = useState(15);
+
+  const resetDefaults = () => {
+    setCapex(25000);
+    setAnnualSavings(4600);
+    setDiscountRatePct(8);
+    setYears(15);
+  };
+
+  const econ = useMemo(
+    () =>
+      calculateNPVPayback({
+        capex,
+        annualSavings,
+        discountRatePct,
+        years,
+      }),
+    [capex, annualSavings, discountRatePct, years]
+  );
+
+  return (
+    <div className="bg-[#FAF9F6] border border-[#E3E0D8] p-6 space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E3E0D8]">
+        <div>
+          <span className="text-[11px] font-semibold text-[#9E7823] block">
+            {isAr
+              ? 'أداة تفاعلية مدمجة · المحور 06 (الاقتصاد الهندسي والإدارة)'
+              : 'Interactive Calculator · Axis 06 (Engineering Management & Economics)'}
+          </span>
+          <h4 className="text-base font-bold text-[#122D4A]">
+            {isAr
+              ? 'حاسبة الجدوى المالية: صافي القيمة الحالية (NPV) وفترة الاسترداد'
+              : 'Engineering Economy Calculator (NPV, IRR & Payback Period)'}
+          </h4>
+        </div>
+
+        <button
+          type="button"
+          onClick={resetDefaults}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-[#E3E0D8] hover:border-[#122D4A] text-[#122D4A]"
+        >
+          <RotateCcw className="w-3 h-3" />
+          <span>{isAr ? 'مثال قياسي' : 'Reset Example'}</span>
+        </button>
+      </div>
+
+      {/* Inputs */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <label className="block bg-white border border-[#E3E0D8] p-3">
+          <span className="block text-[11px] font-semibold text-[#5A6B7C] mb-1">
+            {isAr ? 'التكلفة الاستثمارية الأولية CAPEX ($)' : 'Initial CAPEX ($)'}
+          </span>
+          <input
+            type="number"
+            min={0}
+            step="any"
+            value={capex}
+            onChange={(e) => setCapex(Number(e.target.value))}
+            className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:outline-none focus:border-[#122D4A]"
+          />
+        </label>
+
+        <label className="block bg-white border border-[#E3E0D8] p-3">
+          <span className="block text-[11px] font-semibold text-[#5A6B7C] mb-1">
+            {isAr ? 'صافي التدفق / التوفير السنوي ($/سنة)' : 'Annual Net Savings ($/yr)'}
+          </span>
+          <input
+            type="number"
+            step="any"
+            value={annualSavings}
+            onChange={(e) => setAnnualSavings(Number(e.target.value))}
+            className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:outline-none focus:border-[#122D4A]"
+          />
+        </label>
+
+        <label className="block bg-white border border-[#E3E0D8] p-3">
+          <span className="block text-[11px] font-semibold text-[#5A6B7C] mb-1">
+            {isAr ? 'معدل الخصم السنوي (%)' : 'Annual Discount Rate (%)'}
+          </span>
+          <input
+            type="number"
+            min={0}
+            max={100}
+            step={0.5}
+            value={discountRatePct}
+            onChange={(e) => setDiscountRatePct(Number(e.target.value))}
+            className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:outline-none focus:border-[#122D4A]"
+          />
+        </label>
+
+        <label className="block bg-white border border-[#E3E0D8] p-3">
+          <span className="block text-[11px] font-semibold text-[#5A6B7C] mb-1">
+            {isAr ? 'العمر التشغيلي للمشروع (سنوات)' : 'Project Horizon (Years)'}
+          </span>
+          <input
+            type="number"
+            min={1}
+            max={50}
+            step={1}
+            value={years}
+            onChange={(e) => setYears(Number(e.target.value))}
+            className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:outline-none focus:border-[#122D4A]"
+          />
+        </label>
+      </div>
+
+      {/* Outputs */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div
+          className={`p-4 border ${
+            econ.viable
+              ? 'bg-[#E6F4EA] border-[#CEEAD6]'
+              : 'bg-[#FCE8E6] border-[#F6AEA9]'
+          }`}
+        >
+          <span className="block text-[11px] font-semibold text-[#122D4A]">
+            {isAr ? 'صافي القيمة الحالية (NPV)' : 'Net Present Value (NPV)'}
+          </span>
+          <span
+            className={`font-mono-num text-2xl font-bold ${
+              econ.viable ? 'text-[#137333]' : 'text-[#C5221F]'
+            }`}
+          >
+            ${econ.npv.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+          </span>
+          <span className="block text-[11px] font-mono-num text-[#4A5E73] mt-0.5">
+            {econ.irrPct !== null
+              ? `IRR: ${econ.irrPct.toFixed(1)}% · BCR: ${econ.bcr.toFixed(2)}`
+              : `BCR: ${Number.isFinite(econ.bcr) ? econ.bcr.toFixed(2) : '—'}`}
+          </span>
+        </div>
+
+        <div className="bg-white border border-[#E3E0D8] p-4">
+          <span className="block text-[11px] text-[#5A6B7C]">
+            {isAr ? 'فترة الاسترداد البسيطة' : 'Simple Payback'}
+          </span>
+          <span className="font-mono-num text-xl font-bold text-[#122D4A]">
+            {econ.simplePayback !== null
+              ? `${econ.simplePayback.toFixed(2)} ${isAr ? 'سنة' : 'yrs'}`
+              : isAr
+              ? 'لم يُسترد'
+              : 'Not recovered'}
+          </span>
+          <span className="block text-[11px] text-[#5A6B7C] mt-0.5">
+            {isAr ? 'دون خصم زمني' : 'Undiscounted recovery'}
+          </span>
+        </div>
+
+        <div className="bg-[#FFF8E1] border border-[#E6C770] p-4">
+          <span className="block text-[11px] font-semibold text-[#7A5B11]">
+            {isAr ? 'فترة الاسترداد المخصومة' : 'Discounted Payback'}
+          </span>
+          <span className="font-mono-num text-xl font-bold text-[#122D4A]">
+            {econ.discountedPayback !== null
+              ? `${econ.discountedPayback.toFixed(2)} ${isAr ? 'سنة' : 'yrs'}`
+              : isAr
+              ? 'لم يُسترد'
+              : 'Not recovered'}
+          </span>
+          <span className="block text-[11px] text-[#5A6B7C] mt-0.5">
+            {isAr ? `عند معدل خصم ${discountRatePct}%` : `At ${discountRatePct}% discount rate`}
+          </span>
+        </div>
+
+        <div className="bg-white border border-[#E3E0D8] p-4">
+          <span className="block text-[11px] text-[#5A6B7C]">
+            {isAr ? 'إجمالي التدفق النقدي المخصوم' : 'Total Discounted Inflow'}
+          </span>
+          <span className="font-mono-num text-xl font-bold text-[#122D4A]">
+            ${econ.totalDiscountedInflow.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+          </span>
+          <span className="block text-[11px] font-mono-num text-[#5A6B7C] mt-0.5">
+            {isAr
+              ? `القيمة السنوية المكافئة: $${econ.euaw.toFixed(0)}`
+              : `EUAW: $${econ.euaw.toFixed(0)}/yr`}
+          </span>
+        </div>
+      </div>
+
+      {/* Economic Verdict Explanation */}
+      <div
+        className={`border px-4 py-3 text-xs space-y-1 ${
+          econ.viable
+            ? 'bg-[#F0FAF3] border-[#CEEAD6] text-[#115E2B]'
+            : 'bg-[#FFF5F5] border-[#F6AEA9] text-[#8E1B18]'
+        }`}
+      >
+        <div className="font-bold">
+          {isAr
+            ? 'التقييم الهندسي-الاقتصادي للمشروع:'
+            : 'Engineering-Economic Feasibility Verdict:'}
+        </div>
+        {econ.viable ? (
+          <p>
+            {isAr
+              ? `المشروع مجدٍ مالياً عند معدل خصم ${discountRatePct.toFixed(1)}% لأن صافي القيمة الحالية موجب ($${econ.npv.toLocaleString('en-US', { maximumFractionDigits: 2 })})؛ أي أنه يحقق عائداً يتجاوز تكلفة الفرصة البديلة، وتُسترد التكلفة الاستثمارية بالقيمة الزمنية للنقود خلال ${econ.discountedPayback !== null ? `${econ.discountedPayback.toFixed(2)} سنة` : 'مدة أطول من عمر المشروع'}.`
+              : `Financially viable at a ${discountRatePct.toFixed(1)}% discount rate: NPV is positive ($${econ.npv.toLocaleString('en-US', { maximumFractionDigits: 2 })}), exceeding the opportunity cost of capital with discounted payback in ${econ.discountedPayback !== null ? `${econ.discountedPayback.toFixed(2)} years` : 'beyond project life'}.`}
+          </p>
+        ) : (
+          <p>
+            {isAr
+              ? `صافي القيمة الحالية سالب أو صفري ($${econ.npv.toLocaleString('en-US', { maximumFractionDigits: 2 })}) عند معدل الخصم الحالي؛ مما يعني أن التوفورات المخصومة لا تغطي الاستثمار الأولي. يُنصح بمراجعة خفض CAPEX أو رفع التوفير السنوي أو إطالة العمر التشغيلي.`
+              : `NPV is zero or negative ($${econ.npv.toLocaleString('en-US', { maximumFractionDigits: 2 })}) at the selected discount rate, meaning discounted savings do not cover initial CAPEX. Consider reducing CAPEX or improving annual savings.`}
+          </p>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-2 border-t border-[#E3E0D8]">
+        <span
+          className={`inline-flex items-center gap-1.5 font-medium ${
+            econ.viable ? 'text-[#137333]' : 'text-[#9E7823]'
+          }`}
+        >
+          {econ.viable ? (
+            <Check className="w-3.5 h-3.5" />
+          ) : (
+            <AlertTriangle className="w-3.5 h-3.5" />
+          )}
+          <span>
+            {econ.viable
+              ? isAr
+                ? 'فحص التدقيق: المشروع مقبول اقتصادياً (NPV > 0 و BCR > 1)'
+                : 'Audit Pass: Economically acceptable (NPV > 0 and BCR > 1)'
+              : isAr
+              ? 'تنبيه تدقيق: صافي القيمة الحالية غير موجب عند معدل الخصم المختار'
+              : 'Audit Notice: Non-positive NPV at current discount rate'}
+          </span>
+        </span>
+        <code dir="ltr" className="font-mono-num text-[11px] text-[#5A6B7C]">
+          NPV = -CAPEX + Σ CF_t / (1+r)^t
+        </code>
+      </div>
+    </div>
+  );
+};
+
+/* ============================================================================
+ * Unified IndustrialCalculators Suite + Route Metadata
+ * ============================================================================ */
+
+interface IndustrialCalculatorsProps {
+  initialCalculator?: IndustrialCalculatorTab;
+  standalone?: boolean;
+  hideRouteCta?: boolean;
+}
+
+export const CALCULATOR_ROUTE_META: Record<
+  Exclude<IndustrialCalculatorTab, 'all'>,
+  {
+    subCode: string;
+    axisTitleAr: string;
+    axisTitleEn: string;
+    subTitleAr: string;
+    subTitleEn: string;
+    routePath: string;
+    shortRoutePath: string;
+    templateId: string;
+  }
+> = {
+  eoq: {
+    subCode: '3.1',
+    axisTitleAr: 'المحور 03: سلاسل الإمداد واللوجستيات',
+    axisTitleEn: 'Axis 03: Supply Chain & Logistics',
+    subTitleAr: '3.1 إدارة المخزون والمستودعات — حاسبة EOQ ومخزون الأمان',
+    subTitleEn: '3.1 Inventory & Warehouse Management — EOQ & Safety Stock',
+    routePath:
+      '/departments/industrial-engineering/supply-chain-logistics/eoq-calculator',
+    shortRoutePath: '/departments/industrial-engineering/calculators/eoq',
+    templateId: 'eoq-rop-safety',
+  },
+  oee: {
+    subCode: '2.1',
+    axisTitleAr: 'المحور 02: هندسة التصنيع والإنتاج',
+    axisTitleEn: 'Axis 02: Manufacturing & Production Engineering',
+    subTitleAr: '2.1 التخطيط والتحكم في الإنتاج (PPC) — حاسبة OEE',
+    subTitleEn: '2.1 Production Planning & Control (PPC) — OEE Calculator',
+    routePath:
+      '/departments/industrial-engineering/manufacturing-production/oee-calculator',
+    shortRoutePath: '/departments/industrial-engineering/calculators/oee',
+    templateId: 'oee-calculator-xlsx',
+  },
+  mtbf: {
+    subCode: '4.2',
+    axisTitleAr: 'المحور 04: هندسة الجودة والاعتمادية',
+    axisTitleEn: 'Axis 04: Quality & Reliability Engineering',
+    subTitleAr: '4.2 الاعتمادية والصيانة — حاسبة MTBF / MTTR والتوافر',
+    subTitleEn: '4.2 Reliability & Maintenance — MTBF / MTTR & Availability',
+    routePath:
+      '/departments/industrial-engineering/quality-reliability/mtbf-calculator',
+    shortRoutePath: '/departments/industrial-engineering/calculators/mtbf',
+    templateId: 'reliability-mtbf-pm',
+  },
+  npv: {
+    subCode: '6.1',
+    axisTitleAr: 'المحور 06: الهندسة الإدارية والاقتصاد الهندسي',
+    axisTitleEn: 'Axis 06: Engineering Management & Economics',
+    subTitleAr: '6.1 الاقتصاد الهندسي — حاسبة NPV وفترة الاسترداد',
+    subTitleEn: '6.1 Engineering Economy — NPV, IRR & Payback Calculator',
+    routePath:
+      '/departments/industrial-engineering/engineering-management/npv-calculator',
+    shortRoutePath: '/departments/industrial-engineering/calculators/npv',
+    templateId: 'eng-econ-npv-irr',
+  },
+};
+
+export const IndustrialCalculators: React.FC<IndustrialCalculatorsProps> = ({
+  initialCalculator = 'all',
+  standalone = false,
+  hideRouteCta = false,
+}) => {
+  const { lang, localizedPath } = useLanguage();
+  const isAr = lang === 'ar';
+  const BackArrow = isAr ? ArrowRight : ArrowLeft;
+  const ForwardArrow = isAr ? ArrowLeft : ArrowRight;
+
+  const [activeTab, setActiveTab] =
+    useState<IndustrialCalculatorTab>(initialCalculator);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setActiveTab(initialCalculator);
+  }, [initialCalculator]);
+
+  const handleDownloadTemplate = async (templateId: string) => {
+    const spec = IE_EXCEL_TEMPLATES.find((t) => t.id === templateId);
+    if (!spec) return;
+    try {
+      setDownloadingId(templateId);
+      await downloadIETemplateXlsx(spec, lang);
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
+  const showEoq = activeTab === 'all' || activeTab === 'eoq';
+  const showOee = activeTab === 'all' || activeTab === 'oee';
+  const showMtbf = activeTab === 'all' || activeTab === 'mtbf';
+  const showNpv = activeTab === 'all' || activeTab === 'npv';
+
+  const activeMeta =
+    activeTab !== 'all' ? CALCULATOR_ROUTE_META[activeTab] : null;
+
+  const body = (
+    <section
+      id="industrial-calculators"
+      className="bg-white border border-[#E3E0D8] p-7 sm:p-9 space-y-6"
+    >
+      {/* Header */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-[#EFECE4]">
+        <div>
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#9E7823] mb-1">
+            <Calculator className="w-3.5 h-3.5" />
+            <span>
+              {activeMeta
+                ? isAr
+                  ? activeMeta.axisTitleAr
+                  : activeMeta.axisTitleEn
+                : isAr
+                ? 'حاسبات الهندسة الصناعية التفاعلية (EOQ · OEE · MTBF · NPV)'
+                : 'Interactive Industrial Calculators Suite (EOQ · OEE · MTBF · NPV)'}
+            </span>
+          </div>
+
+          <h2 className="text-xl sm:text-2xl font-bold text-[#122D4A]">
+            {activeMeta
+              ? isAr
+                ? activeMeta.subTitleAr
+                : activeMeta.subTitleEn
+              : isAr
+              ? 'الحاسبات الهندسية التفاعلية: EOQ وOEE وMTBF وNPV'
+              : 'Industrial Calculators: EOQ, OEE, MTBF & NPV / Payback'}
+          </h2>
+
+          <p className="text-xs text-[#5A6B7C] mt-1">
+            {isAr
+              ? 'حاسبات فورية مربوطة بالتخصصات الفرعية 2.1 و3.1 و4.2 و6.1 مع فحص اتساق تلقائي وتفسير هندسي وقوالب Excel جاهزة للتحميل.'
+              : 'Real-time engineering calculators linked to sub-specialties 2.1, 3.1, 4.2, and 6.1 with self-audit checks, plain-language diagnostics, and Excel workbooks.'}
+          </p>
+        </div>
+
+        {/* Sub-specialty route & downloads quick actions */}
+        <div className="flex flex-wrap items-center gap-2">
+          {activeMeta && (
+            <button
+              type="button"
+              disabled={downloadingId === activeMeta.templateId}
+              onClick={() => handleDownloadTemplate(activeMeta.templateId)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#FAF9F6] border border-[#E3E0D8] text-[#122D4A] hover:border-[#122D4A] whitespace-nowrap shrink-0"
+            >
+              <Download className="w-3.5 h-3.5 text-[#137333]" />
+              <span>
+                {isAr
+                  ? `تحميل نموذج Excel (${activeMeta.subCode})`
+                  : `Download ${activeMeta.subCode} .xlsx`}
+              </span>
+            </button>
+          )}
+          {!standalone && !hideRouteCta && (
+            <Link
+              to={localizedPath(
+                activeMeta
+                  ? activeMeta.routePath
+                  : '/departments/industrial-engineering/calculators'
+              )}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#122D4A] text-white hover:bg-[#0D2136] transition-colors whitespace-nowrap shrink-0"
+            >
+              <span>
+                {isAr ? 'فتح في مسار مستقل' : 'Open Dedicated Route'}
+              </span>
+              <ForwardArrow className="w-3.5 h-3.5" />
+            </Link>
+          )}
+        </div>
+      </div>
+
+      {/* Calculator Switcher Tabs + Route Links */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFECE4] pb-4">
+        <div className="flex flex-wrap items-center gap-2">
+          {(
+            [
+              {
+                id: 'all',
+                label: isAr ? 'جميع الحاسبات (4)' : 'All Calculators (4)',
+              },
+              {
+                id: 'eoq',
+                label: isAr
+                  ? '3.1 EOQ ومخزون الأمان'
+                  : '3.1 EOQ & Safety Stock',
+              },
+              {
+                id: 'oee',
+                label: isAr
+                  ? '2.1 فعالية المعدات OEE'
+                  : '2.1 OEE Calculator',
+              },
+              {
+                id: 'mtbf',
+                label: isAr
+                  ? '4.2 الاعتمادية MTBF / MTTR'
+                  : '4.2 MTBF & Availability',
+              },
+              {
+                id: 'npv',
+                label: isAr
+                  ? '6.1 الجدوى NPV والاسترداد'
+                  : '6.1 NPV & Payback',
+              },
+            ] as const
+          ).map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`px-3.5 py-2 text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 ${
+                  active
+                    ? 'bg-[#122D4A] text-white border-[#122D4A]'
+                    : 'bg-[#FAF9F6] text-[#4A5E73] border-[#E3E0D8] hover:border-[#122D4A] hover:text-[#122D4A]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Direct route links strip */}
+        <div className="flex flex-wrap items-center gap-3 text-[11px]">
+          <Link
+            to={localizedPath(CALCULATOR_ROUTE_META.eoq.shortRoutePath)}
+            className="inline-flex items-center gap-1 font-medium text-[#0B5394] hover:underline whitespace-nowrap"
+          >
+            <span>{isAr ? 'مسار EOQ' : 'EOQ Route'}</span>
+            <ExternalLink className="w-3 h-3" />
+          </Link>
+          <span aria-hidden="true" className="text-[#CBD5E1]">
+            ·
+          </span>
+          <Link
+            to={localizedPath(CALCULATOR_ROUTE_META.oee.shortRoutePath)}
+            className="inline-flex items-center gap-1 font-medium text-[#0B5394] hover:underline whitespace-nowrap"
+          >
+            <span>{isAr ? 'مسار OEE' : 'OEE Route'}</span>
+            <ExternalLink className="w-3 h-3" />
+          </Link>
+          <span aria-hidden="true" className="text-[#CBD5E1]">
+            ·
+          </span>
+          <Link
+            to={localizedPath(CALCULATOR_ROUTE_META.mtbf.shortRoutePath)}
+            className="inline-flex items-center gap-1 font-medium text-[#0B5394] hover:underline whitespace-nowrap"
+          >
+            <span>{isAr ? 'مسار MTBF' : 'MTBF Route'}</span>
+            <ExternalLink className="w-3 h-3" />
+          </Link>
+          <span aria-hidden="true" className="text-[#CBD5E1]">
+            ·
+          </span>
+          <Link
+            to={localizedPath(CALCULATOR_ROUTE_META.npv.shortRoutePath)}
+            className="inline-flex items-center gap-1 font-medium text-[#0B5394] hover:underline whitespace-nowrap"
+          >
+            <span>{isAr ? 'مسار NPV' : 'NPV Route'}</span>
+            <ExternalLink className="w-3 h-3" />
+          </Link>
+        </div>
+      </div>
+
+      {/* Calculator Panels */}
+      <div className="space-y-6">
+        {showEoq && <EoqCalculatorPanel isAr={isAr} />}
+        {showOee && <OeeCalculatorPanel isAr={isAr} />}
+        {showMtbf && <ReliabilityCalculatorPanel isAr={isAr} />}
+        {showNpv && <NpvPaybackCalculatorPanel isAr={isAr} />}
+      </div>
+    </section>
+  );
+
+  if (!standalone) return body;
+
+  return (
+    <div className="max-w-[1200px] mx-auto px-6 py-10 lg:py-14 space-y-8">
+      <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-[#E3E0D8]">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-[#5A6B7C]">
+          <Link to={localizedPath('/')} className="hover:text-[#122D4A]">
+            {isAr ? 'الرئيسية' : 'Home'}
+          </Link>
+          <span aria-hidden="true">/</span>
+          <Link
+            to={localizedPath('/departments/industrial-engineering')}
+            className="hover:text-[#122D4A]"
+          >
+            {isAr ? 'الهندسة الصناعية' : 'Industrial Engineering'}
+          </Link>
+          <span aria-hidden="true">/</span>
+          <span className="font-semibold text-[#122D4A]">
+            {activeMeta
+              ? isAr
+                ? activeMeta.subTitleAr
+                : activeMeta.subTitleEn
+              : isAr
+              ? 'الحاسبات الصناعية (EOQ · OEE · MTBF · NPV)'
+              : 'Industrial Calculators (EOQ · OEE · MTBF · NPV)'}
+          </span>
+        </div>
+
+        <Link
+          to={localizedPath('/departments/industrial-engineering')}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#122D4A] hover:underline underline-offset-4 whitespace-nowrap shrink-0"
+        >
+          <BackArrow className="w-3.5 h-3.5" />
+          <span>
+            {isAr
+              ? 'العودة إلى الهندسة الصناعية'
+              : 'Back to Industrial Engineering'}
+          </span>
+        </Link>
+      </div>
+
+      {body}
+    </div>
+  );
+};
+
+export default IndustrialCalculators;

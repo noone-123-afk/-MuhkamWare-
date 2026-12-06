@@ -1,0 +1,240 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "A bilingual Excel template product or suite offered in the Musannaf store.",
+      "type": "object",
+      "properties": {
+        "slug": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["hr", "clinic", "accounting"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["available", "in_progress", "coming_soon"]
+        },
+        "name_ar": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "name_en": { "type": "string", "minLength": 0, "maxLength": 180 },
+        "shortDesc_ar": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "shortDesc_en": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "description_ar": { "type": "string", "minLength": 2, "maxLength": 4000 },
+        "description_en": { "type": "string", "minLength": 0, "maxLength": 4000 },
+        "imageUrl": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "videoPlaceholderTitle_ar": { "type": "string", "maxLength": 200 },
+        "videoPlaceholderTitle_en": { "type": "string", "maxLength": 200 },
+        "sheets_ar": { "type": "array" },
+        "sheets_en": { "type": "array" },
+        "faq_ar": { "type": "array" },
+        "faq_en": { "type": "array" },
+        "highlights_ar": { "type": "array" },
+        "highlights_en": { "type": "array" },
+        "variants": { "type": "object" },
+        "featuredOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "slug",
+        "category",
+        "status",
+        "name_ar",
+        "shortDesc_ar",
+        "description_ar",
+        "imageUrl",
+        "variants",
+        "featuredOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Article": {
+      "title": "Article",
+      "description": "A bilingual blog article on HR, payroll, clinic operations, or Excel automation.",
+      "type": "object",
+      "properties": {
+        "slug": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "category_ar": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "category_en": { "type": "string", "maxLength": 80 },
+        "title_ar": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "title_en": { "type": "string", "maxLength": 200 },
+        "excerpt_ar": { "type": "string", "minLength": 2, "maxLength": 500 },
+        "excerpt_en": { "type": "string", "maxLength": 500 },
+        "content_ar": { "type": "string", "minLength": 2, "maxLength": 15000 },
+        "content_en": { "type": "string", "maxLength": 15000 },
+        "readMinutes": { "type": "number" },
+        "publishedDate": { "type": "string", "minLength": 4, "maxLength": 30 },
+        "published": { "type": "boolean" },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "slug",
+        "category_ar",
+        "title_ar",
+        "excerpt_ar",
+        "content_ar",
+        "readMinutes",
+        "publishedDate",
+        "published",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Subscriber": {
+      "title": "Subscriber",
+      "description": "Email lead captured from free template downloads or launch notifications.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 180,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+        },
+        "source": {
+          "type": "string",
+          "enum": ["free_template", "notify_launch", "newsletter"]
+        },
+        "preferredLang": {
+          "type": "string",
+          "enum": ["ar", "en", "bilingual"]
+        },
+        "productSlug": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "source", "preferredLang", "createdAt"]
+    },
+    "CustomRequest": {
+      "title": "CustomRequest",
+      "description": "Custom Excel template inquiry submitted by a business or clinic.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "company": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "requestedLang": {
+          "type": "string",
+          "enum": ["ar", "en", "bilingual"]
+        },
+        "whatsapp": { "type": "string", "minLength": 6, "maxLength": 40 },
+        "needDescription": { "type": "string", "minLength": 10, "maxLength": 2500 },
+        "status": {
+          "type": "string",
+          "enum": ["new", "reviewed", "quoted", "archived"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "name",
+        "company",
+        "requestedLang",
+        "whatsapp",
+        "needDescription",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "General contact inquiry submitted from the Contact Us page.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 180,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+        },
+        "whatsapp": { "type": "string", "maxLength": 40 },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "message": { "type": "string", "minLength": 5, "maxLength": 2500 },
+        "status": {
+          "type": "string",
+          "enum": ["unread", "replied"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "subject", "message", "status", "createdAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized store owner/admin UID record.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 5, "maxLength": 180 },
+        "role": { "type": "string", "enum": ["owner", "editor"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "role", "createdAt"]
+    },
+    "TemplateChecklist": {
+      "title": "TemplateChecklist",
+      "description": "Pre-publish validation checklist completion state per template.",
+      "type": "object",
+      "properties": {
+        "templateId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "items": {
+          "type": "object",
+          "description": "Map of checklist item IDs to boolean completion status."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["templateId", "items", "updatedBy", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Publicly readable catalog of Excel template bundles; admin-only writes."
+    },
+    "/articles/{articleId}": {
+      "schema": { "$ref": "#/entities/Article" },
+      "description": "Bilingual blog articles; published articles readable publicly, drafts and writes restricted to admin."
+    },
+    "/subscribers/{subscriberId}": {
+      "schema": { "$ref": "#/entities/Subscriber" },
+      "description": "Email leads from free templates and launch notifications; public create, admin-only read/delete."
+    },
+    "/custom_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/CustomRequest" },
+      "description": "Custom Excel template requests; public create with status='new', admin-only read/update/delete."
+    },
+    "/contact_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ContactMessage" },
+      "description": "Contact form messages; public create with status='unread', admin-only read/update/delete."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Store owner admin registry."
+    },
+    "/checklists/{checklistId}": {
+      "schema": { "$ref": "#/entities/TemplateChecklist" },
+      "description": "Admin pre-publish validation checklist completion status persisted per template."
+    }
+  }
+}

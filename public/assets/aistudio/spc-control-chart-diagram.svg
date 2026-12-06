@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 420" width="920" height="420" role="img" aria-label="Statistical Process Control (SPC) Chart and Process Capability Diagram">
+  <rect width="920" height="420" fill="#FAF9F6" />
+  <rect x="14" y="14" width="892" height="392" fill="#FFFFFF" stroke="#E3E0D8" stroke-width="1.5" />
+
+  <!-- Header -->
+  <text x="36" y="46" font-family="ui-sans-serif, system-ui, sans-serif" font-size="16" font-weight="700" fill="#122D4A">
+    STATISTICAL PROCESS CONTROL (SPC) · X-bar CONTROL CHART &amp; CAPABILITY (Cp / Cpk)
+  </text>
+  <text x="36" y="66" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" fill="#5A6B7C">
+    UCL = X-double-bar + A2·R-bar   |   CL = X-double-bar   |   LCL = X-double-bar - A2·R-bar   |   Cpk = min((USL - μ)/3σ, (μ - LSL)/3σ)
+  </text>
+  <line x1="36" y1="78" x2="884" y2="78" stroke="#EFECE4" stroke-width="1" />
+
+  <!-- Left Panel: Control Chart -->
+  <text x="36" y="102" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12.5" font-weight="700" fill="#122D4A">
+    1. Time-Series Process Stability Monitoring (X-bar Chart)
+  </text>
+
+  <!-- Chart Plot Frame -->
+  <rect x="58" y="116" width="530" height="236" fill="#FAF9F6" stroke="#E3E0D8" stroke-width="1" />
+  <!-- +/- 1 sigma zone -->
+  <rect x="58" y="198" width="530" height="72" fill="#E6F4EA" opacity="0.55" />
+  <!-- Grid vertical -->
+  <g stroke="#EFECE4" stroke-width="1">
+    <line x1="120" y1="116" x2="120" y2="352" />
+    <line x1="185" y1="116" x2="185" y2="352" />
+    <line x1="250" y1="116" x2="250" y2="352" />
+    <line x1="315" y1="116" x2="315" y2="352" />
+    <line x1="380" y1="116" x2="380" y2="352" />
+    <line x1="445" y1="116" x2="445" y2="352" />
+    <line x1="510" y1="116" x2="510" y2="352" />
+  </g>
+
+  <!-- Control Limit Lines -->
+  <line x1="58" y1="150" x2="588" y2="150" stroke="#C5221F" stroke-width="1.6" stroke-dasharray="6 4" />
+  <line x1="58" y1="234" x2="588" y2="234" stroke="#137333" stroke-width="1.8" />
+  <line x1="58" y1="318" x2="588" y2="318" stroke="#C5221F" stroke-width="1.6" stroke-dasharray="6 4" />
+
+  <!-- Labels for Limits -->
+  <text x="64" y="144" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#C5221F">UCL (+3σ)</text>
+  <text x="64" y="228" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#137333">CL (X̄̄)</text>
+  <text x="64" y="312" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#C5221F">LCL (-3σ)</text>
+
+  <!-- Process Polyline -->
+  <polyline
+    fill="none"
+    stroke="#122D4A"
+    stroke-width="2.2"
+    points="90,236 130,218 170,248 210,224 250,256 290,210 330,232 370,192 410,134 450,188 490,226 530,240 568,220"
+  />
+
+  <!-- Normal Data Points -->
+  <g fill="#122D4A" stroke="#FFFFFF" stroke-width="1.5">
+    <circle cx="90" cy="236" r="4.5" />
+    <circle cx="130" cy="218" r="4.5" />
+    <circle cx="170" cy="248" r="4.5" />
+    <circle cx="210" cy="224" r="4.5" />
+    <circle cx="250" cy="256" r="4.5" />
+    <circle cx="290" cy="210" r="4.5" />
+    <circle cx="330" cy="232" r="4.5" />
+    <circle cx="370" cy="192" r="4.5" />
+    <circle cx="450" cy="188" r="4.5" />
+    <circle cx="490" cy="226" r="4.5" />
+    <circle cx="530" cy="240" r="4.5" />
+    <circle cx="568" cy="220" r="4.5" />
+  </g>
+
+  <!-- Special Cause Out-of-Control Point -->
+  <circle cx="410" cy="134" r="7.5" fill="none" stroke="#C5221F" stroke-width="1.8" />
+  <circle cx="410" cy="134" r="4.5" fill="#C5221F" />
+  <rect x="336" y="101" width="166" height="22" fill="#FCE8E6" stroke="#F6AEA9" stroke-width="1" />
+  <text x="419" y="116" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10.5" font-weight="700" fill="#C5221F">
+    Special Cause Signal (&gt; UCL)
+  </text>
+
+  <!-- Common cause annotation -->
+  <text x="195" y="341" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10.5" fill="#4A5E73">
+    Common-Cause Variation Band (In-Control)
+  </text>
+  <text x="323" y="372" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10.5" fill="#5A6B7C">
+    Subgroup Sample Index (t = 1, 2, ..., 25)
+  </text>
+
+  <!-- Right Panel: Process Capability Distribution -->
+  <text x="614" y="102" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12.5" font-weight="700" fill="#122D4A">
+    2. Process Capability (Cp / Cpk)
+  </text>
+  <rect x="614" y="116" width="270" height="236" fill="#FAF9F6" stroke="#E3E0D8" stroke-width="1" />
+
+  <!-- Spec Limit Lines -->
+  <line x1="654" y1="138" x2="654" y2="322" stroke="#9E7823" stroke-width="1.8" stroke-dasharray="5 3" />
+  <line x1="844" y1="138" x2="844" y2="322" stroke="#9E7823" stroke-width="1.8" stroke-dasharray="5 3" />
+  <line x1="749" y1="152" x2="749" y2="322" stroke="#137333" stroke-width="1.4" stroke-dasharray="3 3" />
+
+  <!-- Baseline -->
+  <line x1="628" y1="322" x2="870" y2="322" stroke="#122D4A" stroke-width="1.4" />
+
+  <!-- Bell Curve -->
+  <path
+    d="M 642 322 C 672 321, 694 300, 712 246 C 726 202, 736 164, 749 164 C 762 164, 772 202, 786 246 C 804 300, 826 321, 856 322"
+    fill="#E6F4EA"
+    fill-opacity="0.7"
+    stroke="#122D4A"
+    stroke-width="2.2"
+  />
+
+  <text x="654" y="132" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#9E7823">LSL</text>
+  <text x="749" y="146" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#137333">Target μ</text>
+  <text x="844" y="132" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#9E7823">USL</text>
+
+  <!-- 6-sigma span bracket -->
+  <line x1="676" y1="336" x2="822" y2="336" stroke="#122D4A" stroke-width="1.2" />
+  <line x1="676" y1="331" x2="676" y2="341" stroke="#122D4A" stroke-width="1.2" />
+  <line x1="822" y1="331" x2="822" y2="341" stroke="#122D4A" stroke-width="1.2" />
+  <text x="749" y="348" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10.5" font-weight="600" fill="#122D4A">
+    6σ Process Spread
+  </text>
+
+  <!-- Capability summary box -->
+  <text x="749" y="372" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10.5" fill="#4A5E73">
+    Capable Process: Cpk ≥ 1.33 · Six Sigma: Cpk ≥ 2.00
+  </text>
+</svg>

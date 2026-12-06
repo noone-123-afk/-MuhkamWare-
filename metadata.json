@@ -1,0 +1,6 @@
+{
+  "name": "مصنّف | Musannaf — قوالب Excel احترافية للشركات والعيادات",
+  "description": "متجر مصنّف لقوالب Excel المنظمة والدقيقة لإدارة الموارد البشرية والرواتب والعيادات الطبية والمحاسبة باللغتين العربية والإنجليزية.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

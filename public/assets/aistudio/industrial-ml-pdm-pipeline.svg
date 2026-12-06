@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 270" width="920" height="270" role="img" aria-label="Industrial Predictive Maintenance and ML Lifecycle Pipeline">
+  <rect width="920" height="270" fill="#FAF9F6" />
+  <rect x="14" y="14" width="892" height="242" fill="#FFFFFF" stroke="#E3E0D8" stroke-width="1.5" />
+
+  <text x="36" y="44" font-family="ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="700" fill="#122D4A">
+    INDUSTRIAL ML &amp; PREDICTIVE MAINTENANCE LIFECYCLE (BUILD &amp; TRAIN → EDGE INFERENCE)
+  </text>
+  <line x1="36" y1="56" x2="884" y2="56" stroke="#EFECE4" stroke-width="1" />
+
+  <!-- Stage boxes -->
+  <g font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="700" text-anchor="middle">
+    <!-- 1 -->
+    <rect x="36" y="84" width="108" height="62" fill="#EEF4FB" stroke="#0B5394" stroke-width="1.5" />
+    <text x="90" y="110" fill="#122D4A">1. ML Problem</text>
+    <text x="90" y="127" fill="#122D4A">Framing</text>
+    <line x1="144" y1="115" x2="160" y2="115" stroke="#9E7823" stroke-width="1.8" />
+
+    <!-- 2 -->
+    <rect x="160" y="84" width="108" height="62" fill="#EEF4FB" stroke="#0B5394" stroke-width="1.5" />
+    <text x="214" y="110" fill="#122D4A">2. Sensor Data</text>
+    <text x="214" y="127" fill="#122D4A">Collection</text>
+    <line x1="268" y1="115" x2="284" y2="115" stroke="#9E7823" stroke-width="1.8" />
+
+    <!-- 3 -->
+    <rect x="284" y="84" width="108" height="62" fill="#FFF8E1" stroke="#9E7823" stroke-width="1.5" />
+    <text x="338" y="110" fill="#7A5B11">3. Data Prep</text>
+    <text x="338" y="127" fill="#7A5B11">&amp; Cleaning</text>
+    <line x1="392" y1="115" x2="408" y2="115" stroke="#9E7823" stroke-width="1.8" />
+
+    <!-- 4 -->
+    <rect x="408" y="84" width="108" height="62" fill="#FFF8E1" stroke="#9E7823" stroke-width="1.5" />
+    <text x="462" y="110" fill="#7A5B11">4. Time-Series</text>
+    <text x="462" y="127" fill="#7A5B11">Features</text>
+    <line x1="516" y1="115" x2="532" y2="115" stroke="#9E7823" stroke-width="1.8" />
+
+    <!-- 5 -->
+    <rect x="532" y="84" width="108" height="62" fill="#122D4A" />
+    <text x="586" y="110" fill="#FFFFFF">5. Model Train</text>
+    <text x="586" y="127" fill="#E6C770">&amp; PR-AUC Eval</text>
+    <line x1="640" y1="115" x2="656" y2="115" stroke="#9E7823" stroke-width="1.8" />
+
+    <!-- 6 -->
+    <rect x="656" y="84" width="108" height="62" fill="#1E3F63" />
+    <text x="710" y="110" fill="#FFFFFF">6. Model</text>
+    <text x="710" y="127" fill="#FFFFFF">Deployment</text>
+    <line x1="764" y1="115" x2="780" y2="115" stroke="#137333" stroke-width="2" />
+
+    <!-- 7 -->
+    <rect x="780" y="84" width="108" height="62" fill="#E6F4EA" stroke="#137333" stroke-width="1.8" />
+    <text x="834" y="110" fill="#137333">7. Real-Time</text>
+    <text x="834" y="127" fill="#137333">Inference (RUL)</text>
+  </g>
+
+  <!-- Phase Brackets -->
+  <line x1="160" y1="176" x2="764" y2="176" stroke="#0B5394" stroke-width="1.8" />
+  <line x1="160" y1="168" x2="160" y2="176" stroke="#0B5394" stroke-width="1.8" />
+  <line x1="764" y1="168" x2="764" y2="176" stroke="#0B5394" stroke-width="1.8" />
+  <text x="462" y="196" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#0B5394">
+    BUILD &amp; TRAIN (No Future Data Leakage · Time-Series CV · Rolling Mean &amp; Rate of Change)
+  </text>
+
+  <line x1="780" y1="176" x2="888" y2="176" stroke="#137333" stroke-width="1.8" />
+  <line x1="780" y1="168" x2="780" y2="176" stroke="#137333" stroke-width="1.8" />
+  <line x1="888" y1="168" x2="888" y2="176" stroke="#137333" stroke-width="1.8" />
+  <text x="834" y="196" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#137333">
+    INFERENCE
+  </text>
+
+  <!-- Bottom technical metrics bar -->
+  <rect x="36" y="212" width="852" height="30" fill="#FAF9F6" stroke="#E3E0D8" />
+  <text x="50" y="231" font-family="ui-monospace, monospace" font-size="10.5" font-weight="600" fill="#3B4E62">
+    Forecasting: ARIMA/SARIMA (MAE, RMSE)  ·  Anomaly/Fault: Isolation Forest, XGBoost (Precision, Recall, F1, PR-AUC)  ·  Digital Twin: Simulink / AnyLogic
+  </text>
+</svg>

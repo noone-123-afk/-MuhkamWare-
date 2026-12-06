@@ -1,0 +1,372 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    // Claim-free verified owner check safe for list queries (no get/exists inside list)
+    function isOwnerEmail() {
+      return isVerifiedUser() && request.auth.token.email == 'one497303@gmail.com';
+    }
+
+    // Full admin check for single-document operations
+    function isAdmin() {
+      return isOwnerEmail() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidEmail(val) {
+      return val is string && val.size() >= 5 && val.size() <= 180 && val.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isValidVariant(v) {
+      return v is map
+        && v.keys().hasAll(['priceJOD', 'priceUSD', 'buyUrl'])
+        && v.keys().hasOnly(['priceJOD', 'priceUSD', 'buyUrl'])
+        && v.priceJOD is number && v.priceJOD >= 0 && v.priceJOD <= 10000
+        && v.priceUSD is number && v.priceUSD >= 0 && v.priceUSD <= 10000
+        && v.buyUrl is string && v.buyUrl.size() <= 500;
+    }
+
+    function isBoolIfPresent(m, key) {
+      return !(key in m) || m[key] is bool;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+          'slug', 'category', 'status', 'name_ar', 'shortDesc_ar',
+          'description_ar', 'imageUrl', 'variants', 'featuredOrder',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'slug', 'category', 'status', 'name_ar', 'name_en',
+          'shortDesc_ar', 'shortDesc_en', 'description_ar', 'description_en',
+          'imageUrl', 'videoPlaceholderTitle_ar', 'videoPlaceholderTitle_en',
+          'sheets_ar', 'sheets_en', 'faq_ar', 'faq_en',
+          'highlights_ar', 'highlights_en', 'variants', 'featuredOrder',
+          'createdAt', 'updatedAt'
+        ])
+        && data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 100 && data.slug.matches('^[a-z0-9\\-]+$')
+        && data.category in ['hr', 'clinic', 'accounting']
+        && data.status in ['available', 'in_progress', 'coming_soon']
+        && data.name_ar is string && data.name_ar.size() >= 2 && data.name_ar.size() <= 180
+        && (!('name_en' in data) || (data.name_en is string && data.name_en.size() <= 180))
+        && data.shortDesc_ar is string && data.shortDesc_ar.size() >= 2 && data.shortDesc_ar.size() <= 400
+        && (!('shortDesc_en' in data) || (data.shortDesc_en is string && data.shortDesc_en.size() <= 400))
+        && data.description_ar is string && data.description_ar.size() >= 2 && data.description_ar.size() <= 4000
+        && (!('description_en' in data) || (data.description_en is string && data.description_en.size() <= 4000))
+        && data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 500
+        && (!('videoPlaceholderTitle_ar' in data) || (data.videoPlaceholderTitle_ar is string && data.videoPlaceholderTitle_ar.size() <= 200))
+        && (!('videoPlaceholderTitle_en' in data) || (data.videoPlaceholderTitle_en is string && data.videoPlaceholderTitle_en.size() <= 200))
+        && (!('sheets_ar' in data) || (data.sheets_ar is list && data.sheets_ar.size() <= 25 && (data.sheets_ar.size() == 0 || data.sheets_ar[0] is map)))
+        && (!('sheets_en' in data) || (data.sheets_en is list && data.sheets_en.size() <= 25 && (data.sheets_en.size() == 0 || data.sheets_en[0] is map)))
+        && (!('faq_ar' in data) || (data.faq_ar is list && data.faq_ar.size() <= 20 && (data.faq_ar.size() == 0 || data.faq_ar[0] is map)))
+        && (!('faq_en' in data) || (data.faq_en is list && data.faq_en.size() <= 20 && (data.faq_en.size() == 0 || data.faq_en[0] is map)))
+        && (!('highlights_ar' in data) || (data.highlights_ar is list && data.highlights_ar.size() <= 15 && (data.highlights_ar.size() == 0 || data.highlights_ar[0] is string)))
+        && (!('highlights_en' in data) || (data.highlights_en is list && data.highlights_en.size() <= 15 && (data.highlights_en.size() == 0 || data.highlights_en[0] is string)))
+        && data.variants is map
+        && data.variants.keys().hasAll(['ar', 'en', 'bilingual'])
+        && data.variants.keys().hasOnly(['ar', 'en', 'bilingual'])
+        && isValidVariant(data.variants.ar)
+        && isValidVariant(data.variants.en)
+        && isValidVariant(data.variants.bilingual)
+        && data.featuredOrder is number && data.featuredOrder >= 0 && data.featuredOrder <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidArticle(data) {
+      return data.keys().hasAll([
+          'slug', 'category_ar', 'title_ar', 'excerpt_ar',
+          'content_ar', 'readMinutes', 'publishedDate', 'published',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'slug', 'category_ar', 'category_en', 'title_ar', 'title_en',
+          'excerpt_ar', 'excerpt_en', 'content_ar', 'content_en',
+          'readMinutes', 'publishedDate', 'published', 'imageUrl',
+          'createdAt', 'updatedAt'
+        ])
+        && data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 120 && data.slug.matches('^[a-z0-9\\-]+$')
+        && data.category_ar is string && data.category_ar.size() >= 2 && data.category_ar.size() <= 80
+        && (!('category_en' in data) || (data.category_en is string && data.category_en.size() <= 80))
+        && data.title_ar is string && data.title_ar.size() >= 2 && data.title_ar.size() <= 200
+        && (!('title_en' in data) || (data.title_en is string && data.title_en.size() <= 200))
+        && data.excerpt_ar is string && data.excerpt_ar.size() >= 2 && data.excerpt_ar.size() <= 500
+        && (!('excerpt_en' in data) || (data.excerpt_en is string && data.excerpt_en.size() <= 500))
+        && data.content_ar is string && data.content_ar.size() >= 2 && data.content_ar.size() <= 15000
+        && (!('content_en' in data) || (data.content_en is string && data.content_en.size() <= 15000))
+        && data.readMinutes is number && data.readMinutes >= 1 && data.readMinutes <= 120
+        && data.publishedDate is string && data.publishedDate.size() >= 4 && data.publishedDate.size() <= 30
+        && data.published is bool
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSubscriber(data) {
+      return data.keys().hasAll(['email', 'source', 'preferredLang', 'createdAt'])
+        && data.keys().hasOnly(['email', 'source', 'preferredLang', 'productSlug', 'createdAt'])
+        && isValidEmail(data.email)
+        && data.source in ['free_template', 'notify_launch', 'newsletter']
+        && data.preferredLang in ['ar', 'en', 'bilingual']
+        && (!('productSlug' in data) || (data.productSlug is string && data.productSlug.size() <= 100))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCustomRequest(data) {
+      return data.keys().hasAll([
+          'name', 'company', 'requestedLang', 'whatsapp',
+          'needDescription', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'company', 'requestedLang', 'whatsapp',
+          'needDescription', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.company is string && data.company.size() >= 1 && data.company.size() <= 160
+        && data.requestedLang in ['ar', 'en', 'bilingual']
+        && data.whatsapp is string && data.whatsapp.size() >= 6 && data.whatsapp.size() <= 40
+        && data.needDescription is string && data.needDescription.size() >= 10 && data.needDescription.size() <= 2500
+        && data.status in ['new', 'reviewed', 'quoted', 'archived']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContactMessage(data) {
+      return data.keys().hasAll(['name', 'email', 'subject', 'message', 'status', 'createdAt'])
+        && data.keys().hasOnly(['name', 'email', 'whatsapp', 'subject', 'message', 'status', 'createdAt'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && isValidEmail(data.email)
+        && (!('whatsapp' in data) || (data.whatsapp is string && data.whatsapp.size() <= 40))
+        && data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 180
+        && data.message is string && data.message.size() >= 5 && data.message.size() <= 2500
+        && data.status in ['unread', 'replied']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'role', 'createdAt'])
+        && data.keys().hasOnly(['email', 'role', 'createdAt'])
+        && isValidEmail(data.email)
+        && data.role in ['owner', 'editor']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidChecklistItems(items) {
+      return items is map
+        && items.size() <= 16
+        && items.keys().hasOnly([
+          'excel-auto-calc',
+          'excel-data-validation',
+          'excel-unlock-inputs',
+          'excel-protect-sheet',
+          'excel-save-check',
+          'ssc-2026-cap',
+          'labor-law-rules',
+          'istd-brackets',
+          'precision-named-ranges',
+          'doc-assumptions-split',
+          'doc-no-suppression',
+          'doc-live-checkout',
+          'e2e-unit-tests',
+          'e2e-firestore-sync',
+          'e2e-incognito-flow',
+          'e2e-desktop-entry'
+        ])
+        && isBoolIfPresent(items, 'excel-auto-calc')
+        && isBoolIfPresent(items, 'excel-data-validation')
+        && isBoolIfPresent(items, 'excel-unlock-inputs')
+        && isBoolIfPresent(items, 'excel-protect-sheet')
+        && isBoolIfPresent(items, 'excel-save-check')
+        && isBoolIfPresent(items, 'ssc-2026-cap')
+        && isBoolIfPresent(items, 'labor-law-rules')
+        && isBoolIfPresent(items, 'istd-brackets')
+        && isBoolIfPresent(items, 'precision-named-ranges')
+        && isBoolIfPresent(items, 'doc-assumptions-split')
+        && isBoolIfPresent(items, 'doc-no-suppression')
+        && isBoolIfPresent(items, 'doc-live-checkout')
+        && isBoolIfPresent(items, 'e2e-unit-tests')
+        && isBoolIfPresent(items, 'e2e-firestore-sync')
+        && isBoolIfPresent(items, 'e2e-incognito-flow')
+        && isBoolIfPresent(items, 'e2e-desktop-entry');
+    }
+
+    function isValidChecklist(data) {
+      return data.keys().hasAll(['templateId', 'items', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['templateId', 'items', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.templateId is string
+        && data.templateId.size() >= 2
+        && data.templateId.size() <= 100
+        && data.templateId.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidChecklistItems(data.items)
+        && data.updatedBy is string
+        && data.updatedBy.size() >= 1
+        && data.updatedBy.size() <= 128
+        && data.updatedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Connection Check Document ---
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+
+    // --- Products Catalog ---
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+      allow create: if isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(productId)
+        && isValidProduct(incoming())
+        && isAdmin()
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'slug', 'category', 'status', 'name_ar', 'name_en',
+          'shortDesc_ar', 'shortDesc_en', 'description_ar', 'description_en',
+          'imageUrl', 'videoPlaceholderTitle_ar', 'videoPlaceholderTitle_en',
+          'sheets_ar', 'sheets_en', 'faq_ar', 'faq_en',
+          'highlights_ar', 'highlights_en', 'variants', 'featuredOrder', 'updatedAt'
+        ]);
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
+    // --- Bilingual Blog Articles ---
+    match /articles/{articleId} {
+      allow get: if isValidId(articleId) && (existing().published == true || isAdmin());
+      allow list: if resource.data.published == true || isOwnerEmail();
+      allow create: if isValidId(articleId)
+        && isValidArticle(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(articleId)
+        && isValidArticle(incoming())
+        && isAdmin()
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'slug', 'category_ar', 'category_en', 'title_ar', 'title_en',
+          'excerpt_ar', 'excerpt_en', 'content_ar', 'content_en',
+          'readMinutes', 'publishedDate', 'published', 'imageUrl', 'updatedAt'
+        ]);
+      allow delete: if isValidId(articleId) && isAdmin();
+    }
+
+    // --- Email Subscribers (PII Isolated) ---
+    match /subscribers/{subscriberId} {
+      allow get: if isValidId(subscriberId) && isAdmin();
+      allow list: if isOwnerEmail();
+      allow create: if isValidId(subscriberId)
+        && isValidSubscriber(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(subscriberId) && isAdmin();
+    }
+
+    // --- Custom Template Requests (PII Isolated) ---
+    match /custom_requests/{requestId} {
+      allow get: if isValidId(requestId) && isAdmin();
+      allow list: if isOwnerEmail();
+      allow create: if isValidId(requestId)
+        && isValidCustomRequest(incoming())
+        && incoming().status == 'new'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(requestId)
+        && isValidCustomRequest(incoming())
+        && isAdmin()
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    // --- Contact Inquiries (PII Isolated) ---
+    match /contact_messages/{messageId} {
+      allow get: if isValidId(messageId) && isAdmin();
+      allow list: if isOwnerEmail();
+      allow create: if isValidId(messageId)
+        && isValidContactMessage(incoming())
+        && incoming().status == 'unread'
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(messageId)
+        && isValidContactMessage(incoming())
+        && isAdmin()
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isValidId(messageId) && isAdmin();
+    }
+
+    // --- Admins Registry ---
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isAdmin() || (isVerifiedUser() && request.auth.uid == adminId));
+      allow list: if isOwnerEmail();
+      allow create: if isValidId(adminId)
+        && isValidAdminUser(incoming())
+        && incoming().createdAt == request.time
+        && isOwnerEmail();
+      allow update: if isValidId(adminId)
+        && isValidAdminUser(incoming())
+        && incoming().createdAt == existing().createdAt
+        && isOwnerEmail()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'role']);
+      allow delete: if isValidId(adminId) && isOwnerEmail();
+    }
+
+    // --- Pre-Publish Validation Checklists (Admin Only) ---
+    match /checklists/{checklistId} {
+      allow get: if isValidId(checklistId) && isAdmin();
+      allow list: if isOwnerEmail();
+      allow create: if isVerifiedUser()
+        && isValidId(checklistId)
+        && isValidChecklist(incoming())
+        && incoming().templateId == checklistId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerifiedUser()
+        && isValidId(checklistId)
+        && isValidChecklist(incoming())
+        && isAdmin()
+        && incoming().templateId == existing().templateId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['items', 'updatedBy', 'updatedAt']);
+      allow delete: if isValidId(checklistId) && isAdmin();
+    }
+  }
+}

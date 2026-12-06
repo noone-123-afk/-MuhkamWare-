@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 360" width="920" height="360" role="img" aria-label="Cognitive Ergonomics Control Room HMI Console Layout">
+  <rect width="920" height="360" fill="#FAF9F6" />
+  <rect x="14" y="14" width="892" height="332" fill="#FFFFFF" stroke="#E3E0D8" stroke-width="1.5" />
+
+  <text x="36" y="44" font-family="ui-sans-serif, system-ui, sans-serif" font-size="15.5" font-weight="700" fill="#122D4A">
+    COGNITIVE ERGONOMICS · CONTROL ROOM HMI &amp; VISUAL HIERARCHY (ISO 11064)
+  </text>
+  <text x="36" y="64" font-family="ui-monospace, monospace" font-size="11" fill="#5A6B7C">
+    Viewing Distance: 50–70 cm  |  Optimal Gaze Cone: 15°–30° Below Horizontal  |  Alarm Prioritization &amp; Low Cognitive Load
+  </text>
+  <line x1="36" y1="76" x2="884" y2="76" stroke="#EFECE4" stroke-width="1" />
+
+  <!-- Three Monitor Array -->
+  <!-- Left Monitor: KPI & Trends -->
+  <rect x="44" y="98" width="256" height="162" fill="#122D4A" stroke="#0B1F33" stroke-width="2" />
+  <rect x="54" y="108" width="236" height="22" fill="#1E3F63" />
+  <text x="64" y="123" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#FFFFFF">
+    SCREEN 1 · TELEMETRY &amp; TRENDS
+  </text>
+  <polyline fill="none" stroke="#4ADE80" stroke-width="2" points="64,210 98,195 132,202 166,176 200,180 234,160 272,166" />
+  <polyline fill="none" stroke="#FBBF24" stroke-width="1.6" stroke-dasharray="4 3" points="64,234 116,228 168,230 220,222 272,226" />
+  <text x="64" y="248" font-family="ui-monospace, monospace" font-size="9.5" fill="#CBD5E1">
+    Grouped Co-Varying Trends (No Clutter)
+  </text>
+
+  <!-- Center Monitor: Primary P&ID & Critical Alarms -->
+  <rect x="332" y="94" width="256" height="170" fill="#0F263F" stroke="#9E7823" stroke-width="2.2" />
+  <rect x="342" y="104" width="236" height="22" fill="#9E7823" />
+  <text x="352" y="119" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#FFFFFF">
+    SCREEN 2 · PRIMARY PROCESS &amp; ALARMS
+  </text>
+  <!-- Process schematic -->
+  <rect x="360" y="142" width="54" height="54" fill="none" stroke="#94A3B8" stroke-width="1.5" />
+  <line x1="414" y1="169" x2="452" y2="169" stroke="#4ADE80" stroke-width="2" />
+  <circle cx="476" cy="169" r="24" fill="none" stroke="#4ADE80" stroke-width="1.8" />
+  <line x1="500" y1="169" x2="534" y2="169" stroke="#F87171" stroke-width="2" />
+  <rect x="534" y="150" width="32" height="38" fill="#7F1D1D" stroke="#F87171" stroke-width="1.5" />
+  <text x="550" y="173" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9.5" font-weight="700" fill="#FFFFFF">HI</text>
+  <rect x="342" y="218" width="236" height="34" fill="#FCE8E6" />
+  <text x="352" y="239" font-family="ui-monospace, monospace" font-size="10" font-weight="700" fill="#C5221F">
+    CRITICAL ALARM: P1-VALVE HIGH TEMP (ACK)
+  </text>
+
+  <!-- Right Monitor: SOP / Decision Support -->
+  <rect x="620" y="98" width="256" height="162" fill="#122D4A" stroke="#0B1F33" stroke-width="2" />
+  <rect x="630" y="108" width="236" height="22" fill="#1E3F63" />
+  <text x="640" y="123" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#FFFFFF">
+    SCREEN 3 · CHECKLISTS &amp; INTERLOCKS
+  </text>
+  <rect x="640" y="144" width="216" height="24" fill="#1E3F63" />
+  <text x="650" y="160" font-family="ui-monospace, monospace" font-size="10" fill="#86EFAC">[PASS] Safety Interlock Armed</text>
+  <rect x="640" y="174" width="216" height="24" fill="#1E3F63" />
+  <text x="650" y="190" font-family="ui-monospace, monospace" font-size="10" fill="#FDE68A">[STEP 2] Verify Relief Valve Flow</text>
+  <rect x="640" y="204" width="216" height="24" fill="#1E3F63" />
+  <text x="650" y="220" font-family="ui-monospace, monospace" font-size="10" fill="#CBD5E1">[LOG] Reaction Time Benchmark</text>
+
+  <!-- Console Desk Base -->
+  <rect x="36" y="274" width="848" height="14" fill="#E3E0D8" />
+
+  <!-- Bottom Cognitive Ergonomics Principles -->
+  <g font-family="ui-sans-serif, system-ui, sans-serif" font-size="11.5" fill="#122D4A">
+    <rect x="36" y="300" width="272" height="34" fill="#FAF9F6" stroke="#E3E0D8" />
+    <text x="48" y="321" font-weight="600">1. Consistent Color &amp; Icon Coding</text>
+
+    <rect x="324" y="300" width="272" height="34" fill="#FAF9F6" stroke="#E3E0D8" />
+    <text x="336" y="321" font-weight="600">2. Prevent Alarm Fatigue (Prioritized)</text>
+
+    <rect x="612" y="300" width="272" height="34" fill="#FAF9F6" stroke="#E3E0D8" />
+    <text x="624" y="321" font-weight="600">3. Fast Reaction Time &amp; Error Proofing</text>
+  </g>
+</svg>

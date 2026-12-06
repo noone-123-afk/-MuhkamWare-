@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 370" width="920" height="370" role="img" aria-label="Critical Path Method CPM Project Scheduling Network Diagram">
+  <rect width="920" height="370" fill="#FAF9F6" />
+  <rect x="14" y="14" width="892" height="342" fill="#FFFFFF" stroke="#E3E0D8" stroke-width="1.5" />
+
+  <text x="36" y="44" font-family="ui-sans-serif, system-ui, sans-serif" font-size="15.5" font-weight="700" fill="#122D4A">
+    CRITICAL PATH METHOD (CPM) NETWORK · FLOAT &amp; SCHEDULE CONTROL
+  </text>
+  <text x="36" y="64" font-family="ui-monospace, monospace" font-size="11" fill="#5A6B7C">
+    Critical Path (Red): A (4d) → C (6d) → E (2d) = 12 Days (Float = 0)  |  Non-Critical Path: B (3d) → D (4d) → E (2d) = 9 Days (Float = 3d)
+  </text>
+  <line x1="36" y1="76" x2="884" y2="76" stroke="#EFECE4" stroke-width="1" />
+
+  <!-- START node -->
+  <rect x="44" y="168" width="88" height="44" rx="22" fill="#EEF4FB" stroke="#122D4A" stroke-width="2" />
+  <text x="88" y="194" text-anchor="middle" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#122D4A">START</text>
+
+  <!-- Critical Path Edges (Red) -->
+  <!-- START -> A -->
+  <line x1="132" y1="182" x2="218" y2="128" stroke="#C5221F" stroke-width="2.8" />
+  <polygon points="224,124 212,125 218,134" fill="#C5221F" />
+  <!-- A -> C -->
+  <line x1="354" y1="124" x2="434" y2="124" stroke="#C5221F" stroke-width="2.8" />
+  <polygon points="442,124 431,119 431,129" fill="#C5221F" />
+  <!-- C -> E -->
+  <line x1="572" y1="132" x2="650" y2="178" stroke="#C5221F" stroke-width="2.8" />
+  <polygon points="656,182 644,181 650,172" fill="#C5221F" />
+  <!-- E -> FINISH -->
+  <line x1="774" y1="190" x2="808" y2="190" stroke="#C5221F" stroke-width="2.8" />
+  <polygon points="814,190 804,185 804,195" fill="#C5221F" />
+
+  <!-- Non-Critical Edges (Slate) -->
+  <!-- START -> B -->
+  <line x1="132" y1="198" x2="218" y2="252" stroke="#94A3B8" stroke-width="2" />
+  <polygon points="224,256 212,255 218,246" fill="#94A3B8" />
+  <!-- B -> D -->
+  <line x1="354" y1="256" x2="434" y2="256" stroke="#94A3B8" stroke-width="2" />
+  <polygon points="442,256 431,251 431,261" fill="#94A3B8" />
+  <!-- D -> E -->
+  <line x1="572" y1="248" x2="650" y2="202" stroke="#94A3B8" stroke-width="2" />
+  <polygon points="656,198 650,208 644,199" fill="#94A3B8" />
+
+  <!-- Task A (Critical) -->
+  <rect x="224" y="92" width="130" height="64" fill="#FCE8E6" stroke="#C5221F" stroke-width="2" />
+  <text x="289" y="114" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" fill="#122D4A">Task A · 4 Days</text>
+  <text x="289" y="132" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" fill="#4A5E73">ES=0 EF=4 · LS=0 LF=4</text>
+  <text x="289" y="148" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" font-weight="700" fill="#C5221F">Total Float = 0</text>
+
+  <!-- Task C (Critical) -->
+  <rect x="442" y="92" width="130" height="64" fill="#FCE8E6" stroke="#C5221F" stroke-width="2" />
+  <text x="507" y="114" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" fill="#122D4A">Task C · 6 Days</text>
+  <text x="507" y="132" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" fill="#4A5E73">ES=4 EF=10 · LS=4 LF=10</text>
+  <text x="507" y="148" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" font-weight="700" fill="#C5221F">Total Float = 0</text>
+
+  <!-- Task B (Non-Critical) -->
+  <rect x="224" y="224" width="130" height="64" fill="#F4F2EC" stroke="#64748B" stroke-width="1.6" />
+  <text x="289" y="246" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" fill="#122D4A">Task B · 3 Days</text>
+  <text x="289" y="264" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" fill="#4A5E73">ES=0 EF=3 · LS=3 LF=6</text>
+  <text x="289" y="280" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" font-weight="700" fill="#137333">Total Float = +3d</text>
+
+  <!-- Task D (Non-Critical) -->
+  <rect x="442" y="224" width="130" height="64" fill="#F4F2EC" stroke="#64748B" stroke-width="1.6" />
+  <text x="507" y="246" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" fill="#122D4A">Task D · 4 Days</text>
+  <text x="507" y="264" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" fill="#4A5E73">ES=3 EF=7 · LS=6 LF=10</text>
+  <text x="507" y="280" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" font-weight="700" fill="#137333">Total Float = +3d</text>
+
+  <!-- Task E (Critical) -->
+  <rect x="656" y="158" width="118" height="64" fill="#FCE8E6" stroke="#C5221F" stroke-width="2" />
+  <text x="715" y="180" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" fill="#122D4A">Task E · 2 Days</text>
+  <text x="715" y="198" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" fill="#4A5E73">ES=10 EF=12</text>
+  <text x="715" y="214" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" font-weight="700" fill="#C5221F">Total Float = 0</text>
+
+  <!-- FINISH node -->
+  <rect x="814" y="168" width="76" height="44" rx="22" fill="#EEF4FB" stroke="#122D4A" stroke-width="2" />
+  <text x="852" y="194" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#122D4A">FINISH</text>
+
+  <!-- Bottom EVM Strip -->
+  <rect x="36" y="306" width="848" height="34" fill="#FAF9F6" stroke="#E3E0D8" />
+  <text x="50" y="327" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#122D4A">
+    EVM Formulas:  CPI = EV / AC  (Cost Efficiency)   |   SPI = EV / PV  (Schedule Efficiency)   |   EAC = BAC / CPI
+  </text>
+</svg>
