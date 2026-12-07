@@ -29,7 +29,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ className = '' }) => {
 
   return (
     <img
-      src="/assets/aistudio/watermarked_img_12644266827371053693_d1d78025.webp"
+      src={`${import.meta.env.BASE_URL}assets/aistudio/watermarked_img_12644266827371053693_d1d78025.webp`}
       alt={t.brand.logoAlt}
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}

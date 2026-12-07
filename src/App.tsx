@@ -764,7 +764,7 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      <BrowserRouter>
+      <BrowserRouter basename={import.meta.env.BASE_URL}>
         <LanguageProvider>
           <Routes>
             <Route path="/" element={<Navigate to={`/${defaultLang}`} replace />} />

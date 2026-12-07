@@ -248,7 +248,7 @@ export const AbcXyzInventoryStudio: React.FC = () => {
         <div className="lg:col-span-5 border border-[#E3E0D8] bg-[#FAF9F6] p-3 flex flex-col justify-between">
           {!imgError ? (
             <img
-              src="/assets/aistudio/images__2__7c4ef93f.jpg"
+              src={`${import.meta.env.BASE_URL}assets/aistudio/images__2__7c4ef93f.jpg`}
               alt={
                 isAr
                   ? 'مصفوفة تحليل المخزون ثنائي الأبعاد ABC-XYZ: الحجم مقابل عدم اليقين'
