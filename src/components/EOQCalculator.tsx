@@ -1,7 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { Calculator, Check, RotateCcw, Scale } from 'lucide-react';
+import { AlertCircle, Calculator, Check, RotateCcw, Scale } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { calculateEOQ } from './IndustrialCalculators';
+import {
+  MethodologyTransparencyButton,
+  VVCertificateStrip,
+} from './MethodologyTransparencyButton';
+import { AuditReportExportButton } from './AuditReportExportButton';
 
 export interface EOQCalculatorProps {
   defaultAnnualDemand?: number;
@@ -247,6 +252,73 @@ export const EOQCalculator: React.FC<EOQCalculatorProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <MethodologyTransparencyButton toolId="eoq" />
+          <AuditReportExportButton
+            variant="compact"
+            toolName={
+              isAr
+                ? 'حاسبة الكمية الاقتصادية للطلب (EOQ) ومخزون الأمان'
+                : 'EOQ & Safety Stock Replenishment Calculator'
+            }
+            fileName="eoq-inventory-audit"
+            isValid={
+              Number.isFinite(annualDemand) &&
+              annualDemand > 0 &&
+              Number.isFinite(orderCost) &&
+              orderCost > 0 &&
+              (holdingMode === 'direct'
+                ? Number.isFinite(directHoldingCost) && directHoldingCost > 0
+                : Number.isFinite(unitPrice) &&
+                  unitPrice > 0 &&
+                  Number.isFinite(holdingRatePct) &&
+                  holdingRatePct > 0 &&
+                  holdingRatePct <= 100) &&
+              Number.isFinite(leadTimeDays) &&
+              leadTimeDays >= 0 &&
+              Number.isFinite(dailyStdDev) &&
+              dailyStdDev >= 0
+            }
+            mandatoryValues={[
+              annualDemand,
+              orderCost,
+              holdingMode === 'direct' ? directHoldingCost : unitPrice,
+              ...(holdingMode === 'percent' ? [holdingRatePct] : []),
+              leadTimeDays,
+              dailyStdDev,
+            ]}
+            inputs={[
+              { label: isAr ? 'الطلب السنوي (D)' : 'Annual Demand (D)', value: annualDemand },
+              { label: isAr ? 'تكلفة الطلبية (S)' : 'Order Cost (S)', value: `$${orderCost}` },
+              {
+                label: isAr ? 'تكلفة التخزين الفعالة (H)' : 'Effective Holding Cost (H)',
+                value: `$${effectiveHoldingCost.toFixed(2)}`,
+              },
+              { label: isAr ? 'مهلة التوريد (أيام L)' : 'Lead Time (L days)', value: leadTimeDays },
+              { label: isAr ? 'انحراف الطلب اليومي (σ)' : 'Daily Demand Std Dev (σ)', value: dailyStdDev },
+              { label: isAr ? 'معامل الخدمة (Z)' : 'Service Level Z-Score', value: serviceZ.toFixed(2) },
+            ]}
+            equations={[
+              { name: 'Economic Order Quantity (EOQ*)', formula: 'EOQ* = √(2 · D · S / H)' },
+              { name: 'Safety Stock (SS)', formula: 'SS = ⌈Z · σ_d · √L⌉' },
+              { name: 'Reorder Point (ROP)', formula: 'ROP = ⌈(D / W) · L + SS⌉' },
+              { name: 'Total Relevant Cost', formula: 'TRC = (D / Q) · S + (Q / 2) · H' },
+            ]}
+            results={[
+              { label: 'EOQ*', value: `${eoqRes.eoqUnits} ${isAr ? 'وحدة' : 'units'}` },
+              { label: isAr ? 'نقطة إعادة الطلب (ROP)' : 'Reorder Point (ROP)', value: eoqRes.rop },
+              { label: isAr ? 'مخزون الأمان (SS)' : 'Safety Stock (SS)', value: eoqRes.safetyStock },
+              { label: isAr ? 'عدد الطلبيات/سنة' : 'Orders / Year', value: eoqRes.ordersPerYear.toFixed(2) },
+              {
+                label: isAr ? 'التكلفة السنوية الكلية الدنيا' : 'Minimum Annual Cost',
+                value: `$${eoqRes.totalInventoryCost.toFixed(2)}`,
+              },
+            ]}
+            interpretation={
+              isAr
+                ? `الكمية الاقتصادية المثلى للطلب هي ${eoqRes.eoqUnits} وحدة بمعدل ${eoqRes.ordersPerYear.toFixed(1)} طلبية سنوياً (كل ${eoqRes.cycleDays.toFixed(0)} يوماً)، مع إصدار طلب التوريد فور وصول الرصيد إلى ${eoqRes.rop} وحدة لضمان تغطية مهلة التوريد ومخزون الأمان.`
+                : `Optimal order quantity is ${eoqRes.eoqUnits} units (${eoqRes.ordersPerYear.toFixed(1)} orders/yr every ${eoqRes.cycleDays.toFixed(0)} days), triggering replenishment at ROP = ${eoqRes.rop} units.`
+            }
+          />
           <button
             type="button"
             onClick={() => setHoldingMode((m) => (m === 'direct' ? 'percent' : 'direct'))}
@@ -271,6 +343,26 @@ export const EOQCalculator: React.FC<EOQCalculatorProps> = ({
         </div>
       </div>
 
+      <VVCertificateStrip toolId="eoq" />
+
+      {(annualDemand <= 0 ||
+        orderCost <= 0 ||
+        (holdingMode === 'direct' ? directHoldingCost <= 0 : unitPrice <= 0 || holdingRatePct <= 0 || holdingRatePct > 100) ||
+        leadTimeDays < 0 ||
+        dailyStdDev < 0) && (
+        <div
+          role="alert"
+          className="bg-[#FCE8E6] border border-[#F5C2C0] px-4 py-2.5 text-xs text-[#C5221F] flex items-start gap-2 font-medium"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>
+            {isAr
+              ? 'تنبيه التحقق الهندسي: الطلب (D) وتكلفة الطلبية (S) وتكلفة التخزين (H) يجب أن تكون > 0، ونسبة التخزين ضمن (0%, 100%]، ومهلة التوريد والانحراف المعياري غير سالبين.'
+              : 'EOQ Data Validation: Demand (D), Order Cost (S), and Holding Cost (H) must be > 0; Holding % within (0%, 100%]; Lead Time and Std Dev >= 0.'}
+          </span>
+        </div>
+      )}
+
       {/* Input Fields */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
         <label className="block bg-[#FAF9F6] border border-[#E3E0D8] p-3">
@@ -281,8 +373,12 @@ export const EOQCalculator: React.FC<EOQCalculatorProps> = ({
             type="number"
             min={1}
             value={annualDemand}
-            onChange={(e) => setAnnualDemand(Math.max(1, Number(e.target.value) || 1))}
-            className="w-full px-2 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:outline-none focus:border-[#122D4A]"
+            onChange={(e) => setAnnualDemand(Number(e.target.value))}
+            className={`w-full px-2 py-1.5 text-sm font-mono-num font-bold border focus:outline-none ${
+              annualDemand <= 0
+                ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
+            }`}
           />
         </label>
 
@@ -295,8 +391,12 @@ export const EOQCalculator: React.FC<EOQCalculatorProps> = ({
             min={0.1}
             step="any"
             value={orderCost}
-            onChange={(e) => setOrderCost(Math.max(0.1, Number(e.target.value) || 0.1))}
-            className="w-full px-2 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:outline-none focus:border-[#122D4A]"
+            onChange={(e) => setOrderCost(Number(e.target.value))}
+            className={`w-full px-2 py-1.5 text-sm font-mono-num font-bold border focus:outline-none ${
+              orderCost <= 0
+                ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
+            }`}
           />
         </label>
 
@@ -310,10 +410,12 @@ export const EOQCalculator: React.FC<EOQCalculatorProps> = ({
               min={0.05}
               step="any"
               value={directHoldingCost}
-              onChange={(e) =>
-                setDirectHoldingCost(Math.max(0.05, Number(e.target.value) || 0.05))
-              }
-              className="w-full px-2 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:outline-none focus:border-[#122D4A]"
+              onChange={(e) => setDirectHoldingCost(Number(e.target.value))}
+              className={`w-full px-2 py-1.5 text-sm font-mono-num font-bold border focus:outline-none ${
+                directHoldingCost <= 0
+                  ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                  : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
+              }`}
             />
           </label>
         ) : (
@@ -327,8 +429,12 @@ export const EOQCalculator: React.FC<EOQCalculatorProps> = ({
                 min={0.1}
                 step="any"
                 value={unitPrice}
-                onChange={(e) => setUnitPrice(Math.max(0.1, Number(e.target.value) || 0.1))}
-                className="w-full px-2 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:outline-none focus:border-[#122D4A]"
+                onChange={(e) => setUnitPrice(Number(e.target.value))}
+                className={`w-full px-2 py-1.5 text-sm font-mono-num font-bold border focus:outline-none ${
+                  unitPrice <= 0
+                    ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                    : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
+                }`}
               />
             </label>
             <label className="block bg-[#FAF9F6] border border-[#E3E0D8] p-3">
@@ -341,10 +447,12 @@ export const EOQCalculator: React.FC<EOQCalculatorProps> = ({
                 max={100}
                 step="0.5"
                 value={holdingRatePct}
-                onChange={(e) =>
-                  setHoldingRatePct(Math.max(0.5, Number(e.target.value) || 0.5))
-                }
-                className="w-full px-2 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:outline-none focus:border-[#122D4A]"
+                onChange={(e) => setHoldingRatePct(Number(e.target.value))}
+                className={`w-full px-2 py-1.5 text-sm font-mono-num font-bold border focus:outline-none ${
+                  holdingRatePct <= 0 || holdingRatePct > 100
+                    ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                    : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
+                }`}
               />
             </label>
           </>
@@ -358,8 +466,12 @@ export const EOQCalculator: React.FC<EOQCalculatorProps> = ({
             type="number"
             min={0}
             value={leadTimeDays}
-            onChange={(e) => setLeadTimeDays(Math.max(0, Number(e.target.value) || 0))}
-            className="w-full px-2 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:outline-none focus:border-[#122D4A]"
+            onChange={(e) => setLeadTimeDays(Number(e.target.value))}
+            className={`w-full px-2 py-1.5 text-sm font-mono-num font-bold border focus:outline-none ${
+              leadTimeDays < 0 || Number.isNaN(leadTimeDays)
+                ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
+            }`}
           />
         </label>
 
@@ -372,8 +484,12 @@ export const EOQCalculator: React.FC<EOQCalculatorProps> = ({
             min={0}
             step="any"
             value={dailyStdDev}
-            onChange={(e) => setDailyStdDev(Math.max(0, Number(e.target.value) || 0))}
-            className="w-full px-2 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:outline-none focus:border-[#122D4A]"
+            onChange={(e) => setDailyStdDev(Number(e.target.value))}
+            className={`w-full px-2 py-1.5 text-sm font-mono-num font-bold border focus:outline-none ${
+              dailyStdDev < 0 || Number.isNaN(dailyStdDev)
+                ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
+            }`}
           />
         </label>
 

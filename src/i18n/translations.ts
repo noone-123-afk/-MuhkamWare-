@@ -148,7 +148,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationSchema> = {
     meta: {
       title: 'مُحْكَمْوِير | MuhkamWare — الهندسة في كل حل',
       description:
-        'منصة مُحْكَمْوِير (MuhkamWare) ثنائية اللغة للأقسام الإدارية والهندسية: المحاسبة، إدارة الأعمال، الموارد البشرية، والهندسة الصناعية.',
+        'منصة مُحْكَمْوِير (MuhkamWare) ثنائية اللغة للأقسام الإدارية والهندسية: المحاسبة، إدارة الأعمال، الموارد البشرية، الهندسة الصناعية، والتسويق والمبيعات.',
     },
     brand: {
       wordmark: 'مُحْكَمْوِير',
@@ -170,7 +170,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationSchema> = {
     home: {
       heroHeadline: 'مُحْكَمْوِير — بنية معيارية للأقسام الإدارية والهندسية',
       heroDescription:
-        'منصة ثنائية اللغة (عربي / إنجليزي) مبنية على أربعة أقسام رئيسية متخصصة: المحاسبة، إدارة الأعمال، الموارد البشرية، والهندسة الصناعية. كل نموذج مزوّد بفصل صارم بين المدخلات والمعادلات وأوراق فحص ذاتي موثقة.',
+        'منصة ثنائية اللغة (عربي / إنجليزي) مبنية على خمسة أقسام رئيسية متخصصة: المحاسبة، إدارة الأعمال، الموارد البشرية، الهندسة الصناعية، والتسويق والمبيعات. كل نموذج مزوّد بفصل صارم بين المدخلات والمعادلات وأوراق فحص ذاتي موثقة.',
       heroCta: 'استعراض الأقسام الرئيسية',
       heroAuditCta: 'منهجية التدقيق والمعايير',
       quickGoalHeading: 'دليل التوجيه السريع: ما الذي تريد إنجازه الآن؟',
@@ -179,7 +179,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationSchema> = {
       departmentsTitle: 'الأقسام الرئيسية وحالة الجاهزية',
       departmentsSubtitle:
         'يُطوَّر كل قسم بشكل مستقل مع مؤشر واضح لحالته والأدوات الجاهزة بداخله باللغتين العربية والإنجليزية.',
-      departmentsCount: '4 أقسام أساسية',
+      departmentsCount: '5 أقسام أساسية',
       readyToolsLabel: 'الأدوات التفاعلية الجاهزة:',
       plannedModulesLabel: 'النماذج المجدولة للإعداد والتدقيق:',
       enterDepartment: 'الدخول إلى القسم',
@@ -295,7 +295,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationSchema> = {
     meta: {
       title: 'MuhkamWare | مُحْكَمْوِير — Precision in Every Solution',
       description:
-        'MuhkamWare bilingual platform for Accounting, Business Administration, Human Resources, and Industrial Engineering.',
+        'MuhkamWare bilingual platform for Accounting, Business Administration, Human Resources, Industrial Engineering, and Marketing & Sales.',
     },
     brand: {
       wordmark: 'MuhkamWare',
@@ -317,7 +317,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationSchema> = {
     home: {
       heroHeadline: 'MuhkamWare — Structured Architecture for Business & Engineering',
       heroDescription:
-        'A bilingual (Arabic / English) platform organized into four dedicated departments: Accounting, Business Administration, Human Resources, and Industrial Engineering. Every model separates editable inputs from locked formulas with built-in audit checks.',
+        'A bilingual (Arabic / English) platform organized into five dedicated departments: Accounting, Business Administration, Human Resources, Industrial Engineering, and Marketing & Sales. Every model separates editable inputs from locked formulas with built-in audit checks.',
       heroCta: 'Explore Main Departments',
       heroAuditCta: 'Audit & Standards Methodology',
       quickGoalHeading: 'Quick Goal Navigator: What would you like to calculate today?',
@@ -326,7 +326,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationSchema> = {
       departmentsTitle: 'Main Departments & Readiness Status',
       departmentsSubtitle:
         'Each department is developed independently with a clear readiness status and direct access to audited bilingual tools.',
-      departmentsCount: '4 Core Departments',
+      departmentsCount: '5 Core Departments',
       readyToolsLabel: 'Ready Interactive Tools:',
       plannedModulesLabel: 'Modules Under Audit & Setup:',
       enterDepartment: 'Open Department',

@@ -10,6 +10,11 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { IE_EXCEL_TEMPLATES } from '../data/ieExtras';
 import { downloadIETemplateXlsx } from '../utils/ieTemplatesExcel';
 import {
+  MethodologyTransparencyButton,
+  VVCertificateStrip,
+} from './MethodologyTransparencyButton';
+import { AuditReportExportButton } from './AuditReportExportButton';
+import {
   ABC_XYZ_POLICIES,
   ABC_XYZ_SAMPLE_SKUS,
   type AbcClass,
@@ -219,6 +224,61 @@ export const AbcXyzInventoryStudio: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            <MethodologyTransparencyButton toolId="abc-xyz" />
+            <AuditReportExportButton
+              variant="compact"
+              toolName={
+                isAr
+                  ? 'مصفوفة ABC-XYZ وحساب مخزون الأمان المجمع ونقطة إعادة الطلب (ROP)'
+                  : '2D ABC-XYZ Portfolio & Combined Variability Safety Stock'
+              }
+              fileName="abc-xyz-inventory-audit"
+              isValid={
+                Number.isFinite(calcServicePct) &&
+                calcServicePct >= 50 &&
+                calcServicePct <= 99.9 &&
+                Number.isFinite(calcDailyMean) &&
+                calcDailyMean >= 0 &&
+                Number.isFinite(calcDailySd) &&
+                calcDailySd >= 0 &&
+                Number.isFinite(calcLeadTime) &&
+                calcLeadTime >= 0 &&
+                Number.isFinite(calcLeadTimeSd) &&
+                calcLeadTimeSd >= 0
+              }
+              mandatoryValues={[
+                calcServicePct,
+                calcDailyMean,
+                calcDailySd,
+                calcLeadTime,
+                calcLeadTimeSd,
+              ]}
+              inputs={[
+                { label: isAr ? 'الفئة المختارة' : 'Selected Segment', value: selectedPolicy.code },
+                { label: isAr ? 'مستوى الخدمة المستهدف (%)' : 'Service Level (%)', value: `${calcServicePct}%` },
+                { label: isAr ? 'الطلب اليومي المتوسط (d̄)' : 'Daily Mean Demand (d̄)', value: calcDailyMean },
+                { label: isAr ? 'انحراف الطلب اليومي (σ_d)' : 'Daily Demand SD (σ_d)', value: calcDailySd },
+                { label: isAr ? 'متوسط مهلة التوريد (L)' : 'Lead Time (L days)', value: calcLeadTime },
+                { label: isAr ? 'انحراف مهلة التوريد (σ_L)' : 'LT Std Dev (σ_L)', value: calcLeadTimeSd },
+              ]}
+              equations={[
+                { name: 'Coefficient of Variation (XYZ)', formula: 'CV = σ_m / μ_m' },
+                { name: 'Combined Safety Stock', formula: 'SS = ⌈Z · √(L · σ_d² + d̄² · σ_L²)⌉' },
+                { name: 'Reorder Point (ROP)', formula: 'ROP = ⌈d̄ · L + SS⌉' },
+              ]}
+              results={[
+                { label: isAr ? 'معامل Z القياسي' : 'Normal Z-Score', value: calcZ.toFixed(3) },
+                { label: isAr ? 'مخزون الأمان المطلوب (SS)' : 'Safety Stock (SS)', value: calcRes.safetyStock },
+                { label: isAr ? 'نقطة إعادة الطلب (ROP)' : 'Reorder Point (ROP)', value: calcRes.rop },
+                { label: isAr ? 'حصة تباين الطلب من المخاطرة' : 'Demand Variance Share', value: `${demandVarShare.toFixed(1)}%` },
+                { label: isAr ? 'الأصناف تحت حد الطلب' : 'SKUs at ORDER NOW', value: reorderCount },
+              ]}
+              interpretation={
+                isAr
+                  ? `لتحقيق مستوى خدمة ${calcServicePct}% (Z=${calcZ.toFixed(2)}) مع تذبذب الطلب والموردين معاً، يلزم الاحتفاظ بمخزون أمان ${calcRes.safetyStock} وحدة ونقطة إعادة طلب ${calcRes.rop} وحدة. يوجد حالياً ${reorderCount} أصناف في المحفظة تستدعي أمر شراء فوري.`
+                  : `To sustain ${calcServicePct}% service level (Z=${calcZ.toFixed(2)}) under combined demand and supplier variability, maintain SS=${calcRes.safetyStock} units and ROP=${calcRes.rop} units (${reorderCount} SKUs currently at ORDER NOW).`
+              }
+            />
             <button
               type="button"
               disabled={downloading}
@@ -242,6 +302,8 @@ export const AbcXyzInventoryStudio: React.FC = () => {
                 : '4 linked tabs: Policy_Settings · Item_Master_Demand · ABC_XYZ_Engine · Action_Dashboard'}
             </span>
           </div>
+
+          <VVCertificateStrip toolId="abc-xyz" />
         </div>
 
         {/* Uploaded Reference Diagram */}

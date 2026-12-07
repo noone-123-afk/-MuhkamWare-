@@ -228,7 +228,7 @@ export const IndustrialEngineeringView: React.FC = () => {
       {
         id: 'all',
         to: '/departments/industrial-engineering/calculators',
-        label: isAr ? 'جميع الحاسبات (4)' : 'All Calculators (4)',
+        label: isAr ? 'جميع الحاسبات (5)' : 'All Calculators (5)',
       },
       {
         id: 'eoq',
@@ -249,6 +249,11 @@ export const IndustrialEngineeringView: React.FC = () => {
         id: 'npv',
         to: CALCULATOR_ROUTE_META.npv.shortRoutePath,
         label: isAr ? '6.1 حاسبة NPV والاسترداد' : '6.1 NPV & Payback',
+      },
+      {
+        id: 'sustainable',
+        to: CALCULATOR_ROUTE_META.sustainable.shortRoutePath,
+        label: isAr ? '2.5 الهندسة المستدامة (LCA)' : '2.5 Sustainable IE & LCA',
       },
     ];
 
@@ -350,7 +355,7 @@ export const IndustrialEngineeringView: React.FC = () => {
               to={localizedPath('/departments/industrial-engineering/calculators')}
               className="px-3 py-1.5 text-xs font-semibold bg-[#122D4A] text-white hover:bg-[#0D2136] transition-colors whitespace-nowrap shrink-0"
             >
-              {isAr ? 'جميع الحاسبات (EOQ · OEE · MTBF · NPV)' : 'All Calculators Suite'}
+              {isAr ? 'جميع الحاسبات (6)' : 'All Calculators Suite (6)'}
             </Link>
             <Link
               to={localizedPath(CALCULATOR_ROUTE_META.eoq.shortRoutePath)}
@@ -363,6 +368,18 @@ export const IndustrialEngineeringView: React.FC = () => {
               className="px-3 py-1.5 text-xs font-semibold bg-[#FAF9F6] border border-[#E3E0D8] text-[#122D4A] hover:border-[#122D4A] transition-colors whitespace-nowrap shrink-0"
             >
               {isAr ? 'مسار OEE (2.1)' : 'OEE Route (2.1)'}
+            </Link>
+            <Link
+              to={localizedPath(CALCULATOR_ROUTE_META.spc.shortRoutePath)}
+              className="px-3 py-1.5 text-xs font-semibold bg-[#FAF9F6] border border-[#E3E0D8] text-[#122D4A] hover:border-[#122D4A] transition-colors whitespace-nowrap shrink-0"
+            >
+              {isAr ? 'قدرة العملية SPC (4.1)' : 'SPC Capability (4.1)'}
+            </Link>
+            <Link
+              to={localizedPath(CALCULATOR_ROUTE_META.sustainable.shortRoutePath)}
+              className="px-3 py-1.5 text-xs font-semibold bg-[#E6F4EA] border border-[#B7DFC2] text-[#137333] hover:border-[#137333] transition-colors whitespace-nowrap shrink-0"
+            >
+              {isAr ? 'الهندسة المستدامة LCA (2.5)' : 'Sustainable IE & LCA (2.5)'}
             </Link>
             <Link
               to={localizedPath(CALCULATOR_ROUTE_META.mtbf.shortRoutePath)}
@@ -883,6 +900,9 @@ export const IndustrialEngineeringView: React.FC = () => {
       <Route path="calculators/oee" element={renderCalculatorRouteView('oee')} />
       <Route path="calculators/mtbf" element={renderCalculatorRouteView('mtbf')} />
       <Route path="calculators/npv" element={renderCalculatorRouteView('npv')} />
+      <Route path="calculators/spc" element={renderCalculatorRouteView('spc')} />
+      <Route path="calculators/sustainable-ie" element={renderCalculatorRouteView('sustainable')} />
+      <Route path="sustainable-ie" element={renderCalculatorRouteView('sustainable')} />
       <Route
         path="manufacturing-production/oee-calculator"
         element={renderCalculatorRouteView('oee')}
@@ -890,6 +910,10 @@ export const IndustrialEngineeringView: React.FC = () => {
       <Route
         path="supply-chain-logistics/eoq-calculator"
         element={renderCalculatorRouteView('eoq')}
+      />
+      <Route
+        path="quality-reliability/spc-calculator"
+        element={renderCalculatorRouteView('spc')}
       />
       <Route
         path="quality-reliability/mtbf-calculator"

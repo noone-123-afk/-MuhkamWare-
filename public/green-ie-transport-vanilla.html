@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مُحْكَمْوِير | تخطيط النقل والجدولة + وحدة الهندسة المستدامة (Green IE)</title>
+  <meta
+    name="description"
+    content="صفحة تخطيط النقل والجدولة المزودة بوحدة الهندسة الصناعية المستدامة المعيارية (حاسبة بصمة الكربون ومفاضلة التكلفة مقابل الاستدامة) بـ Vanilla JS."
+  />
+
+  <style>
+    :root {
+      --bg-canvas: #faf9f6;
+      --bg-surface: #ffffff;
+      --border-hairline: #e3e0d8;
+      --text-primary: #122d4a;
+      --text-secondary: #4a5e73;
+      --accent-green: #137333;
+      --font-sans: "IBM Plex Sans Arabic", "Cairo", "Segoe UI", Tahoma, Arial, sans-serif;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      line-height: 1.6;
+    }
+
+    .topbar {
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 0.9rem 1.5rem;
+    }
+
+    .topbar-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 2rem;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .topnav {
+      display: flex;
+      gap: 1.5rem;
+      flex-wrap: wrap;
+    }
+
+    .topnav a {
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .topnav a:hover {
+      color: var(--text-primary);
+      text-decoration: underline;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 2rem 1.5rem 3.5rem;
+    }
+
+    .hero {
+      padding-bottom: 1.4rem;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .kicker {
+      margin: 0 0 0.35rem;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--accent-green);
+    }
+
+    h1 {
+      margin: 0 0 0.5rem;
+      font-size: clamp(1.55rem, 3vw, 2.15rem);
+      font-weight: 700;
+      text-wrap: balance;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--text-secondary);
+      max-width: 68ch;
+    }
+
+    .base-plan-card {
+      margin-top: 1.5rem;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      padding: 1.25rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .btn-sync {
+      min-height: 38px;
+      padding: 0.45rem 1rem;
+      font-family: inherit;
+      font-size: 0.84rem;
+      font-weight: 700;
+      background: #122d4a;
+      color: #ffffff;
+      border: 1px solid #122d4a;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="./" class="brand">مُحْكَمْوِير · الهندسة الصناعية المستدامة</a>
+      <nav class="topnav" aria-label="روابط التنقل">
+        <a href="./#/ar/departments/industrial-engineering">قسم الهندسة الصناعية</a>
+        <a href="./#/ar/departments/industrial-engineering/operations-research/transportation">نموذج النقل الكامل</a>
+        <a href="./#/ar/departments/industrial-engineering/operations-research/shift-scheduling">جدولة الورديات</a>
+        <a href="./#/ar/departments/industrial-engineering/calculators/sustainable-ie">حاسبة الاستدامة LCA</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <p class="kicker">وحدة معيارية جاهزة للدمج (green-ie-module.js) · متوافقة مع GitHub Pages</p>
+      <h1>تخطيط النقل والجدولة — وحدة الهندسة الصناعية المستدامة (Green IE)</h1>
+      <p class="subtitle">
+        تعمل هذه الوحدة كملحق معياري قابل للتفعيل الاختياري فوق خطة النقل أو الجدولة الحالية لحساب البصمة الكربونية للمركبات وإجراء مفاضلة التكلفة مقابل الانبعاثات.
+      </p>
+    </section>
+
+    <!-- شريط ربط تكلفة خطة النقل/الجدولة الأساسية بالوحدة المستدامة -->
+    <section class="base-plan-card" aria-label="ربط الخطة الأساسية">
+      <div>
+        <strong style="display:block; font-size:0.95rem;">ربط تكلفة خطة النقل / الجدولة الأساسية:</strong>
+        <span style="font-size:0.82rem; color:var(--text-secondary);">
+          عدّل التكلفة الإجمالية لخطة النقل أو الجدولة الأساسية ثم اضغط تحديث لتمريرها مباشرة إلى "الخيار أ" في جدول المفاضلة.
+        </span>
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:0.65rem; align-items:center;">
+        <label style="font-size:0.82rem; font-weight:700;">
+          التكلفة الأساسية:
+          <input
+            type="number"
+            id="basePlanCostInput"
+            value="1075"
+            min="1"
+            step="any"
+            style="width:110px; padding:0.4rem; text-align:center; font-family:monospace; font-weight:700; border:1px solid #d3e0ee; background:#eef4fb; color:#0b5394; margin-inline-start:0.4rem;"
+          />
+        </label>
+        <button type="button" id="pushBasePlanBtn" class="btn-sync">تمرير للوحدة المستدامة</button>
+        <button type="button" id="exportGreenIePdfBtn" class="btn-sync" style="background:#ffffff; color:#122d4a;">
+          تصدير تقرير التدقيق (PDF)
+        </button>
+      </div>
+    </section>
+
+    <!-- حاوية تركيب الوحدة المعيارية -->
+    <div id="green-ie-mount"></div>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" defer></script>
+  <script src="./audit-report-exporter.js"></script>
+  <script src="./green-ie-module.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      // تهيئة وتركيب وحدة الهندسة الصناعية المستدامة داخل الصفحة
+      var controller = window.GreenIEModule.mount('#green-ie-mount', {
+        baseCost: 1075,
+        distanceKm: 450,
+        vehicleType: 'heavy_truck',
+        enableCarbon: true,
+        enableTradeoff: true
+      });
+
+      document.getElementById('pushBasePlanBtn').addEventListener('click', function () {
+        var costVal = Number(document.getElementById('basePlanCostInput').value);
+        if (Number.isFinite(costVal) && costVal > 0) {
+          controller.setBaselineCost(costVal);
+        }
+      });
+
+      document.getElementById('exportGreenIePdfBtn').addEventListener('click', function () {
+        var audit = controller.getAuditState();
+        window.MuhkamAuditReport.exportReport({
+          toolName: 'تخطيط النقل والجدولة — وحدة الهندسة الصناعية المستدامة (Green IE)',
+          fileName: 'green-ie-transport-audit',
+          isValid: audit.isValid,
+          mandatoryValues: audit.mandatoryValues,
+          inputs: audit.inputs,
+          equations: audit.equations,
+          results: audit.results,
+          interpretation: audit.interpretation
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

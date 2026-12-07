@@ -1,0 +1,1657 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مُحْكَمْوِير | أداة شجرة القرارات وحساب EMV و EPPI و EVPI</title>
+  <meta
+    name="description"
+    content="أداة شجرة القرارات الهندسية لحساب القيمة النقدية المتوقعة EMV، العائد مع المعلومات التامة EPPI، وقيمة المعلومات التامة EVPI باستخدام Vanilla JavaScript."
+  />
+
+  <style>
+    /* =====================================================================
+       المتغيرات اللونية والتنسيق العام (نظام ألوان هندسي عالي التباين 60-30-10)
+       ===================================================================== */
+    :root {
+      --bg-canvas: #faf9f6;
+      --bg-surface: #ffffff;
+      --bg-muted: #f4f2ec;
+      --border-hairline: #e3e0d8;
+      --text-primary: #122d4a;
+      --text-secondary: #4a5e73;
+      --text-muted: #5a6b7c;
+      --accent-navy: #122d4a;
+      --accent-navy-hover: #0d2136;
+      --accent-gold: #9e7823;
+      --accent-gold-bg: #fff8e1;
+      --accent-gold-border: #e6c770;
+      --state-valid-text: #137333;
+      --state-valid-bg: #e6f4ea;
+      --state-valid-border: #9cd4ac;
+      --state-error-text: #c5221f;
+      --state-error-bg: #fce8e6;
+      --state-error-border: #f2b8b5;
+      --input-bg: #eef4fb;
+      --input-border: #d3e0ee;
+      --input-text: #0b5394;
+      --font-sans: "IBM Plex Sans Arabic", "Cairo", "Segoe UI", Tahoma, Arial, sans-serif;
+      --font-mono: "IBM Plex Mono", "Consolas", "Courier New", monospace;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* =====================================================================
+       الشريط العلوي ثلاثي المناطق (Top Bar Contract)
+       ===================================================================== */
+    .topbar {
+      background-color: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 0.9rem 1.5rem;
+    }
+
+    .topbar-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 2rem;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      text-decoration: none;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .topnav-links {
+      display: flex;
+      align-items: center;
+      gap: 1.5rem;
+      flex-wrap: wrap;
+    }
+
+    .topnav-links a {
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      text-decoration: none;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .topnav-links a:hover {
+      color: var(--text-primary);
+      text-decoration: underline;
+      text-underline-offset: 4px;
+    }
+
+    /* =====================================================================
+       حاوية الصفحة الرئيسية والعناوين
+       ===================================================================== */
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 2rem 1.5rem 3.5rem;
+    }
+
+    .hero {
+      padding-bottom: 1.75rem;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 1.5rem;
+    }
+
+    .hero-copy {
+      max-width: 65ch;
+    }
+
+    .kicker {
+      margin: 0 0 0.4rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--accent-gold);
+    }
+
+    h1 {
+      margin: 0 0 0.65rem;
+      font-size: clamp(1.65rem, 3vw, 2.25rem);
+      font-weight: 700;
+      line-height: 1.25;
+      color: var(--text-primary);
+      text-wrap: balance;
+    }
+
+    .subtitle {
+      margin: 0;
+      font-size: 0.98rem;
+      color: var(--text-secondary);
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    /* =====================================================================
+       الأزرار وعناصر التحكم التفاعلية
+       ===================================================================== */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      min-height: 42px;
+      padding: 0.55rem 1.15rem;
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 600;
+      border: 1px solid var(--border-hairline);
+      background-color: var(--bg-surface);
+      color: var(--text-primary);
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+    }
+
+    .btn:hover {
+      border-color: var(--accent-navy);
+    }
+
+    .btn:focus-visible,
+    input:focus-visible {
+      outline: 2px solid var(--accent-navy);
+      outline-offset: 2px;
+    }
+
+    .btn-primary {
+      background-color: var(--accent-navy);
+      border-color: var(--accent-navy);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background-color: var(--accent-navy-hover);
+    }
+
+    .btn-gold {
+      background-color: var(--accent-gold-bg);
+      border-color: var(--accent-gold-border);
+      color: #6b4e0d;
+    }
+
+    .btn-gold:hover {
+      border-color: var(--accent-gold);
+    }
+
+    /* زر التحقق من صحة البيانات بحالتيه: الأخضر (صحيح) والأحمر (غير صحيح) */
+    .btn-validate-valid {
+      background-color: var(--state-valid-bg);
+      border-color: var(--state-valid-text);
+      color: var(--state-valid-text);
+    }
+
+    .btn-validate-invalid {
+      background-color: var(--state-error-bg);
+      border-color: var(--state-error-text);
+      color: var(--state-error-text);
+    }
+
+    .btn-sm {
+      min-height: 36px;
+      padding: 0.35rem 0.75rem;
+      font-size: 0.78rem;
+    }
+
+    .btn-danger-ghost {
+      background-color: transparent;
+      border-color: var(--border-hairline);
+      color: var(--text-muted);
+    }
+
+    .btn-danger-ghost:hover {
+      border-color: var(--state-error-text);
+      color: var(--state-error-text);
+      background-color: var(--state-error-bg);
+    }
+
+    /* =====================================================================
+       البطاقات الهيكلية وشريط التحقق والنتائج
+       ===================================================================== */
+    .card {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      padding: 1.5rem;
+      margin-top: 1.5rem;
+    }
+
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid var(--border-hairline);
+      margin-bottom: 1.25rem;
+    }
+
+    .card-title {
+      margin: 0;
+      font-size: 1.125rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .card-desc {
+      margin: 0.25rem 0 0;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.65rem;
+    }
+
+    /* شريط حالة التحقق من المدخلات */
+    .status-banner {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.75rem;
+      padding: 0.9rem 1.1rem;
+      border: 1px solid var(--border-hairline);
+      font-size: 0.875rem;
+      font-weight: 600;
+      margin-bottom: 1.25rem;
+    }
+
+    .status-banner.valid {
+      background-color: var(--state-valid-bg);
+      border-color: var(--state-valid-border);
+      color: var(--state-valid-text);
+    }
+
+    .status-banner.invalid {
+      background-color: var(--state-error-bg);
+      border-color: var(--state-error-border);
+      color: var(--state-error-text);
+    }
+
+    /* =====================================================================
+       شبكة الفروع والبدائل الديناميكية
+       ===================================================================== */
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 680px;
+      font-size: 0.875rem;
+    }
+
+    th,
+    td {
+      border: 1px solid var(--border-hairline);
+      padding: 0.65rem 0.75rem;
+      vertical-align: middle;
+    }
+
+    thead th {
+      background-color: var(--bg-muted);
+      color: var(--text-primary);
+      font-weight: 700;
+      text-align: center;
+    }
+
+    thead th.col-start {
+      text-align: start;
+    }
+
+    .prob-row {
+      background-color: #fffdf6;
+    }
+
+    .input-field {
+      width: 100%;
+      min-height: 38px;
+      padding: 0.4rem 0.6rem;
+      font-family: inherit;
+      font-size: 0.875rem;
+      border: 1px solid var(--border-hairline);
+      background-color: #ffffff;
+      color: var(--text-primary);
+    }
+
+    .input-num {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-weight: 700;
+      text-align: center;
+      direction: ltr;
+      background-color: var(--input-bg);
+      border-color: var(--input-border);
+      color: var(--input-text);
+    }
+
+    .input-invalid {
+      background-color: var(--state-error-bg) !important;
+      border-color: var(--state-error-text) !important;
+      color: var(--state-error-text) !important;
+    }
+
+    .branch-head-cell {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+    }
+
+    .branch-head-top {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+
+    .alt-cell-wrap {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+    }
+
+    .mono-num {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      direction: ltr;
+      unicode-bidi: isolate;
+    }
+
+    .row-best {
+      background-color: #fffdf3;
+    }
+
+    .emv-cell {
+      text-align: center;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .emv-best-tag {
+      display: block;
+      margin-top: 0.2rem;
+      font-size: 0.72rem;
+      color: var(--state-valid-text);
+      font-weight: 700;
+    }
+
+    /* =====================================================================
+       لوحة المخرجات الهندسية (EMV, EPPI, EVPI)
+       ===================================================================== */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 1rem;
+      margin-top: 1.5rem;
+    }
+
+    .kpi-box {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      padding: 1.2rem;
+    }
+
+    .kpi-box.highlight {
+      background-color: var(--accent-gold-bg);
+      border-color: var(--accent-gold-border);
+    }
+
+    .kpi-label {
+      margin: 0 0 0.35rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .kpi-value {
+      margin: 0;
+      font-size: 1.55rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .kpi-value.positive {
+      color: var(--state-valid-text);
+    }
+
+    .kpi-value.negative {
+      color: var(--state-error-text);
+    }
+
+    .kpi-sub {
+      margin: 0.35rem 0 0;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+
+    /* =====================================================================
+       الرسم التوضيحي التفاعلي لشجرة القرارات (SVG)
+       ===================================================================== */
+    .tree-svg-container {
+      width: 100%;
+      overflow-x: auto;
+      border: 1px solid var(--border-hairline);
+      background-color: #fcfcfa;
+      padding: 1rem;
+    }
+
+    /* =====================================================================
+       النافذة المنبثقة للشفافية المنهجية (Methodology Modal)
+       ===================================================================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background-color: rgba(18, 45, 74, 0.58);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+      z-index: 1000;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-dialog {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      width: 100%;
+      max-width: 720px;
+      max-height: 90vh;
+      overflow-y: auto;
+      box-shadow: 0 20px 45px rgba(15, 23, 42, 0.22);
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 1.15rem 1.4rem;
+      border-bottom: 1px solid var(--border-hairline);
+      background-color: var(--bg-canvas);
+    }
+
+    .modal-title {
+      margin: 0;
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .modal-body {
+      padding: 1.4rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.15rem;
+    }
+
+    .formula-block {
+      background-color: var(--bg-muted);
+      border: 1px solid var(--border-hairline);
+      padding: 0.9rem 1rem;
+    }
+
+    .formula-code {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      direction: ltr;
+      text-align: left;
+      margin-top: 0.3rem;
+    }
+
+    .assumption-box {
+      background-color: #eef4fb;
+      border: 1px solid #d3e0ee;
+      padding: 0.9rem 1rem;
+      font-size: 0.88rem;
+      color: var(--text-primary);
+    }
+
+    .benchmark-box {
+      background-color: var(--state-valid-bg);
+      border: 1px solid var(--state-valid-border);
+      padding: 1rem;
+      font-size: 0.88rem;
+      color: #0d4b22;
+    }
+
+    .modal-footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 1rem 1.4rem;
+      border-top: 1px solid var(--border-hairline);
+      background-color: var(--bg-canvas);
+    }
+
+    /* =====================================================================
+       الاستجابة للشاشات الصغيرة (Responsive Breakpoints)
+       ===================================================================== */
+    @media (max-width: 768px) {
+      .container {
+        padding: 1.25rem 1rem 2.5rem;
+      }
+
+      .card {
+        padding: 1rem;
+      }
+
+      .topbar {
+        padding: 0.75rem 1rem;
+      }
+
+      .topbar-inner {
+        gap: 0.75rem;
+      }
+
+      .btn {
+        width: 100%;
+      }
+
+      .hero-actions {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- الشريط العلوي البسيط -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="./" class="brand">مُحْكَمْوِير · الهندسة الصناعية</a>
+      <nav class="topnav-links" aria-label="روابط التنقل">
+        <a href="./#/ar/departments/industrial-engineering">قسم الهندسة الصناعية</a>
+        <a href="./#/ar/departments/industrial-engineering/operations-research">بحوث العمليات</a>
+        <a href="./#/ar/departments/industrial-engineering/operations-research/decision-tree-evpi">النسخة المتقدمة الكاملة</a>
+        <a href="./#/ar/methodology">المنهجية والمعايير</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- رأس الأداة والأزرار الأساسية -->
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="kicker">بحوث العمليات وتحليل القرارات (1.3) · نسخة Vanilla JS متوافقة مع GitHub Pages</p>
+        <h1>محلل شجرة القرارات وحساب EMV و EPPI و EVPI</h1>
+        <p class="subtitle">
+          أداة هندسية معيارية لحساب القيمة النقدية المتوقعة للبدائل، والعائد تحت المعلومات التامة، وقيمة المعلومات التامة مع فحص فوري لصحة الاحتمالات ومنع الأخطاء الحسابية.
+        </p>
+      </div>
+
+      <div class="hero-actions">
+        <button type="button" id="openMethodologyBtn" class="btn btn-gold">
+          <span>الشفافية المنهجية والمعادلات</span>
+        </button>
+        <button type="button" id="loadBenchmarkBtn" class="btn">
+          <span>تحميل حالة الاختبار المعيارية</span>
+        </button>
+        <button type="button" id="exportDecisionPdfBtn" class="btn btn-primary">
+          <span>تصدير تقرير التدقيق (PDF)</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- بطاقة الإدخال الديناميكي والتحقق -->
+    <section class="card" aria-labelledby="builderHeading">
+      <div class="card-header">
+        <div>
+          <h2 id="builderHeading" class="card-title">مصفوفة الفروع والاحتمالات والعوائد المالية</h2>
+          <p class="card-desc">
+            أضف فروع الحالات المستقبلية (الاحتمالية P والعائد المالي V) وبدائل القرار؛ يجب أن يساوي مجموع الاحتمالات 1.00 تماماً (± 0.001).
+          </p>
+        </div>
+
+        <div class="toolbar">
+          <button type="button" id="addBranchBtn" class="btn btn-sm">+ إضافة فرع (حالة)</button>
+          <button type="button" id="addAltBtn" class="btn btn-sm">+ إضافة بديل قرار</button>
+          <button type="button" id="normalizeProbBtn" class="btn btn-sm">ضبط المجموع إلى 1.00</button>
+          <button type="button" id="validateInputsBtn" class="btn btn-validate-valid">
+            ✓ تحقق من صحة البيانات (Validate Inputs)
+          </button>
+        </div>
+      </div>
+
+      <!-- رسالة التنبيه الهندسية عند وجود خطأ أو نجاح -->
+      <div id="validationBanner" class="status-banner valid" role="status" aria-live="polite">
+        <span id="validationBannerText"></span>
+      </div>
+
+      <!-- جدول الإدخال الديناميكي -->
+      <div class="table-wrap">
+        <table>
+          <thead id="matrixHead"></thead>
+          <tbody id="matrixBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- لوحة المخرجات: EMV, EPPI, EVPI -->
+    <section aria-labelledby="resultsHeading" style="margin-top: 1.75rem;">
+      <h2 id="resultsHeading" class="card-title">المخرجات الهندسية والقرار الأمثل</h2>
+      <div id="errorOutputBanner" class="status-banner invalid" style="display: none; margin-top: 0.75rem;" role="alert">
+        <span id="errorOutputText">تنبيه: يرجى التأكد من إدخال قيم رقمية صحيحة</span>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <p class="kpi-label">أعلى قيمة نقدية متوقعة Max(EMV)</p>
+          <p id="kpiEmv" class="kpi-value mono-num positive">—</p>
+          <p id="kpiBestAlt" class="kpi-sub">البديل الأمثل: —</p>
+        </div>
+
+        <div class="kpi-box">
+          <p class="kpi-label">العائد المتوقع مع المعلومات التامة (EPPI)</p>
+          <p id="kpiEppi" class="kpi-value mono-num">—</p>
+          <p class="kpi-sub">متوسط أفضل عائد في كل حالة مستقبلية</p>
+        </div>
+
+        <div class="kpi-box highlight">
+          <p class="kpi-label">قيمة المعلومات التامة (EVPI)</p>
+          <p id="kpiEvpi" class="kpi-value mono-num">—</p>
+          <p class="kpi-sub">الحد الأقصى المجدي لتكلفة دراسة السوق</p>
+        </div>
+
+        <div class="kpi-box">
+          <p class="kpi-label">مجموع الاحتمالات الحالي (ΣPi)</p>
+          <p id="kpiProbSum" class="kpi-value mono-num">1.000</p>
+          <p id="kpiProbStatus" class="kpi-sub">ضمن هامش الخطأ المسموح (± 0.001)</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- مخطط الشجرة البصري المبسط (SVG) -->
+    <section class="card" aria-labelledby="treeVisualHeading">
+      <div class="card-header">
+        <div>
+          <h2 id="treeVisualHeading" class="card-title">التمثيل البصري لشجرة القرارات</h2>
+          <p class="card-desc">
+            المربع يمثل عقدة القرار (□)، والدائرة تمثل عقدة الفرصة (○) متبوعةً بفروع الاحتمال والعائد المالي.
+          </p>
+        </div>
+      </div>
+      <div id="treeVisualWrap" class="tree-svg-container"></div>
+    </section>
+  </main>
+
+  <!-- النافذة المنبثقة للشفافية المنهجية (Methodology Modal) -->
+  <div
+    id="methodologyModal"
+    class="modal-backdrop"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="modalTitle"
+  >
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="modalTitle" class="modal-title">الشفافية المنهجية والأساس الرياضي لشجرة القرارات</h3>
+        <button type="button" id="closeModalXBtn" class="btn btn-sm" aria-label="إغلاق">إغلاق ✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="formula-block">
+          <strong>أ) المعادلات الرياضية المعتمدة:</strong>
+          <span class="formula-code">EMV = Σ(Pi * Vi)</span>
+          <span class="formula-code">EPPI = Σ(Pi * max_j(Vij))</span>
+          <span class="formula-code">EVPI = EPPI - Max(EMV)</span>
+          <p style="margin: 0.5rem 0 0; font-size: 0.82rem; color: var(--text-secondary);">
+            حيث <strong>Pi</strong> تمثل احتمالية الحالة المستقبلية (بشرط أن يكون ΣPi = 1.00 ضمن هامش 0.001)، و<strong>Vi</strong> تمثل العائد المالي الصافي عند تحقق تلك الحالة.
+          </p>
+        </div>
+
+        <div class="assumption-box">
+          <strong>ب) الافتراضات المنهجية وحدود النموذج:</strong>
+          <p style="margin: 0.4rem 0 0;">
+            يفترض هذا النموذج أن متخذ القرار محايد تجاه المخاطرة (Risk-Neutral)، أي يوازن بين العوائد باستخدام القيمة المتوقعة الخطية دون تطبيق دوال المنفعة (Utility Functions) لتجنب المخاطر الكارثية.
+          </p>
+        </div>
+
+        <div class="benchmark-box">
+          <strong>ج) حالة اختبار معيارية (Benchmark Validation Case):</strong>
+          <p style="margin: 0.4rem 0 0;">
+            جرب: احتمال 0.6 لعائد 500,000 واحتمال 0.4 لخسارة 200,000. النتيجة المتوقعة يجب أن تكون EMV = 220,000.
+          </p>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" id="modalApplyTestBtn" class="btn btn-primary">
+          تطبيق حالة الاختبار المعيارية الآن (EMV = 220,000)
+        </button>
+        <button type="button" id="closeModalFooterBtn" class="btn">إغلاق النافذة</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* =====================================================================
+         1. الثوابت الهندسية وحالة البيانات الأولية (مطابقة لحالة الاختبار المعيارية)
+         ===================================================================== */
+      var PROBABILITY_TOLERANCE = 0.001; // هامش الخطأ المسموح به لمجموع الاحتمالات = 0.001
+      var NUMERIC_ERROR_MESSAGE = 'تنبيه: يرجى التأكد من إدخال قيم رقمية صحيحة';
+
+      /**
+       * الحالة الأولية للنموذج:
+       * تتضمن حالة الاختبار المعيارية في البديل الأول:
+       * احتمال 0.6 لعائد 500,000 واحتمال 0.4 لخسارة 200,000 -> EMV = 220,000
+       */
+      function createBenchmarkState() {
+        return {
+          branches: [
+            { name: 'حالة نمو مرتفع', probability: '0.6' },
+            { name: 'حالة ركود وخسارة', probability: '0.4' }
+          ],
+          alternatives: [
+            { name: 'الخيار الأول (الاختبار المعياري)', payoffs: ['500000', '-200000'] },
+            { name: 'الخيار الثاني (بديل تحوطي)', payoffs: ['300000', '50000'] }
+          ]
+        };
+      }
+
+      var state = createBenchmarkState();
+
+      /* =====================================================================
+         2. مراجع عناصر واجهة المستخدم (DOM Elements)
+         ===================================================================== */
+      var matrixHeadEl = document.getElementById('matrixHead');
+      var matrixBodyEl = document.getElementById('matrixBody');
+      var validateBtnEl = document.getElementById('validateInputsBtn');
+      var validationBannerEl = document.getElementById('validationBanner');
+      var validationBannerTextEl = document.getElementById('validationBannerText');
+      var errorOutputBannerEl = document.getElementById('errorOutputBanner');
+      var errorOutputTextEl = document.getElementById('errorOutputText');
+
+      var kpiEmvEl = document.getElementById('kpiEmv');
+      var kpiBestAltEl = document.getElementById('kpiBestAlt');
+      var kpiEppiEl = document.getElementById('kpiEppi');
+      var kpiEvpiEl = document.getElementById('kpiEvpi');
+      var kpiProbSumEl = document.getElementById('kpiProbSum');
+      var kpiProbStatusEl = document.getElementById('kpiProbStatus');
+      var treeVisualWrapEl = document.getElementById('treeVisualWrap');
+
+      var modalEl = document.getElementById('methodologyModal');
+
+      /* =====================================================================
+         3. دوال التحقق الصارم من المدخلات ومنع NaN / Infinity
+         ===================================================================== */
+
+      /**
+       * يحول النص المدخل إلى رقم حقيقي محدود (Finite Number).
+       * يعيد null إذا كان الحقل فارغاً أو غير رقمي أو NaN أو Infinity.
+       */
+      function parseStrictNumber(rawValue) {
+        if (typeof rawValue === 'number') {
+          return Number.isFinite(rawValue) ? rawValue : null;
+        }
+        var trimmed = String(rawValue === null || rawValue === undefined ? '' : rawValue).trim();
+        if (trimmed === '') {
+          return null;
+        }
+        var parsed = Number(trimmed);
+        if (!Number.isFinite(parsed) || Number.isNaN(parsed)) {
+          return null;
+        }
+        return parsed;
+      }
+
+      /**
+       * تنسيق الأرقام بشكل آمن مع ضمان عدم ظهور NaN أو Infinity في الواجهة أبداً.
+       */
+      function formatSafeCurrency(value) {
+        if (typeof value !== 'number' || !Number.isFinite(value) || Number.isNaN(value)) {
+          return '—';
+        }
+        return value.toLocaleString('en-US', {
+          minimumFractionDigits: 0,
+          maximumFractionDigits: 2
+        });
+      }
+
+      /**
+       * التحقق الشامل من صحة البيانات وحساب EMV و EPPI و EVPI.
+       */
+      function evaluateModel() {
+        var probabilities = [];
+        var invalidProbIndices = [];
+        var hasNumericError = false;
+        var probSum = 0;
+
+        // فحص كل فرع احتمالي والتأكد من صلاحيته الرقمية وأن قيمته ضمن [0, 1]
+        for (var j = 0; j < state.branches.length; j++) {
+          var p = parseStrictNumber(state.branches[j].probability);
+          if (p === null) {
+            hasNumericError = true;
+            invalidProbIndices.push(j);
+            probabilities.push(null);
+          } else {
+            if (p < 0 || p > 1) {
+              invalidProbIndices.push(j);
+            }
+            probSum += p;
+            probabilities.push(p);
+          }
+        }
+
+        // فحص جميع العوائد المالية داخل المصفوفة ومنع أي قيمة غير رقمية
+        var parsedPayoffs = [];
+        var invalidPayoffCells = {};
+        for (var i = 0; i < state.alternatives.length; i++) {
+          var rowValues = [];
+          for (var k = 0; k < state.branches.length; k++) {
+            var payoffVal = parseStrictNumber(state.alternatives[i].payoffs[k]);
+            if (payoffVal === null) {
+              hasNumericError = true;
+              invalidPayoffCells[i + '-' + k] = true;
+            }
+            rowValues.push(payoffVal);
+          }
+          parsedPayoffs.push(rowValues);
+        }
+
+        // فحص شرط مجموع الاحتمالات = 1.00 ضمن هامش الخطأ المسموح 0.001
+        var outOfRangeProb = probabilities.some(function (val) {
+          return val !== null && (val < 0 || val > 1);
+        });
+        var sumIsValid = !hasNumericError && !outOfRangeProb && Math.abs(probSum - 1.0) <= PROBABILITY_TOLERANCE;
+
+        if (hasNumericError || outOfRangeProb || !sumIsValid) {
+          return {
+            isValid: false,
+            hasNumericError: hasNumericError,
+            outOfRangeProb: outOfRangeProb,
+            sumIsValid: sumIsValid,
+            probSum: Number.isFinite(probSum) ? probSum : null,
+            invalidProbIndices: invalidProbIndices,
+            invalidPayoffCells: invalidPayoffCells,
+            altEmvs: [],
+            maxEmv: null,
+            bestAltIndex: -1,
+            eppi: null,
+            evpi: null
+          };
+        }
+
+        // حساب EMV لكل بديل قرار: EMV = Σ(Pi * Vi)
+        var altEmvs = [];
+        var maxEmv = -Infinity;
+        var bestAltIndex = 0;
+
+        for (var a = 0; a < state.alternatives.length; a++) {
+          var emv = 0;
+          for (var b = 0; b < state.branches.length; b++) {
+            emv += probabilities[b] * parsedPayoffs[a][b];
+          }
+          if (!Number.isFinite(emv)) {
+            return {
+              isValid: false,
+              hasNumericError: true,
+              outOfRangeProb: false,
+              sumIsValid: false,
+              probSum: probSum,
+              invalidProbIndices: invalidProbIndices,
+              invalidPayoffCells: invalidPayoffCells,
+              altEmvs: [],
+              maxEmv: null,
+              bestAltIndex: -1,
+              eppi: null,
+              evpi: null
+            };
+          }
+          altEmvs.push(emv);
+          if (emv > maxEmv) {
+            maxEmv = emv;
+            bestAltIndex = a;
+          }
+        }
+
+        // حساب EPPI: متوسط أفضل عائد محقق عند معرفة كل حالة مستقبلية مسبقاً
+        var eppi = 0;
+        for (var s = 0; s < state.branches.length; s++) {
+          var bestInState = -Infinity;
+          for (var r = 0; r < state.alternatives.length; r++) {
+            if (parsedPayoffs[r][s] > bestInState) {
+              bestInState = parsedPayoffs[r][s];
+            }
+          }
+          eppi += probabilities[s] * bestInState;
+        }
+
+        // حساب EVPI: الفرق بين المعلومات التامة وأعلى EMV متاح
+        var evpi = eppi - maxEmv;
+        if (Math.abs(evpi) < 1e-9) {
+          evpi = 0;
+        }
+
+        if (!Number.isFinite(maxEmv) || !Number.isFinite(eppi) || !Number.isFinite(evpi)) {
+          return {
+            isValid: false,
+            hasNumericError: true,
+            outOfRangeProb: false,
+            sumIsValid: false,
+            probSum: probSum,
+            invalidProbIndices: invalidProbIndices,
+            invalidPayoffCells: invalidPayoffCells,
+            altEmvs: [],
+            maxEmv: null,
+            bestAltIndex: -1,
+            eppi: null,
+            evpi: null
+          };
+        }
+
+        return {
+          isValid: true,
+          hasNumericError: false,
+          outOfRangeProb: false,
+          sumIsValid: true,
+          probSum: probSum,
+          invalidProbIndices: [],
+          invalidPayoffCells: {},
+          altEmvs: altEmvs,
+          maxEmv: maxEmv,
+          bestAltIndex: bestAltIndex,
+          eppi: eppi,
+          evpi: evpi
+        };
+      }
+
+      /* =====================================================================
+         4. بناء جدول الإدخال الديناميكي وتحديث المخرجات والتمثيل البصري
+         ===================================================================== */
+      function renderTableStructure() {
+        // بناء رأس الجدول (أسماء الفروع وأزرار حذفها)
+        matrixHeadEl.innerHTML = '';
+        var headRow = document.createElement('tr');
+
+        var thAlt = document.createElement('th');
+        thAlt.className = 'col-start';
+        thAlt.style.minWidth = '210px';
+        thAlt.textContent = 'البديل القراري / حالة الطبيعة';
+        headRow.appendChild(thAlt);
+
+        state.branches.forEach(function (branch, bIdx) {
+          var th = document.createElement('th');
+          th.style.minWidth = '175px';
+
+          var wrap = document.createElement('div');
+          wrap.className = 'branch-head-cell';
+
+          var top = document.createElement('div');
+          top.className = 'branch-head-top';
+
+          var nameInput = document.createElement('input');
+          nameInput.type = 'text';
+          nameInput.className = 'input-field';
+          nameInput.value = branch.name;
+          nameInput.setAttribute('aria-label', 'اسم الفرع ' + (bIdx + 1));
+          nameInput.addEventListener('input', function (e) {
+            state.branches[bIdx].name = e.target.value;
+            updateComputedOutputs();
+          });
+          top.appendChild(nameInput);
+
+          if (state.branches.length > 2) {
+            var removeBranchBtn = document.createElement('button');
+            removeBranchBtn.type = 'button';
+            removeBranchBtn.className = 'btn btn-sm btn-danger-ghost';
+            removeBranchBtn.textContent = 'حذف';
+            removeBranchBtn.setAttribute('aria-label', 'حذف الفرع ' + (bIdx + 1));
+            removeBranchBtn.addEventListener('click', function () {
+              state.branches.splice(bIdx, 1);
+              state.alternatives.forEach(function (alt) {
+                alt.payoffs.splice(bIdx, 1);
+              });
+              renderAll();
+            });
+            top.appendChild(removeBranchBtn);
+          }
+
+          wrap.appendChild(top);
+          th.appendChild(wrap);
+          headRow.appendChild(th);
+        });
+
+        var thEmv = document.createElement('th');
+        thEmv.style.minWidth = '150px';
+        thEmv.textContent = 'القيمة المتوقعة (EMV)';
+        headRow.appendChild(thEmv);
+
+        matrixHeadEl.appendChild(headRow);
+
+        // بناء جسم الجدول: الصف الأول للاحتمالات، والصفوف التالية للبدائل وعوائدها
+        matrixBodyEl.innerHTML = '';
+
+        // صف الاحتمالات (Probability Row)
+        var probRow = document.createElement('tr');
+        probRow.className = 'prob-row';
+
+        var probLabelTd = document.createElement('td');
+        probLabelTd.style.fontWeight = '700';
+        probLabelTd.style.color = '#9e7823';
+        probLabelTd.textContent = 'الاحتمالية (Probability Pᵢ)';
+        probRow.appendChild(probLabelTd);
+
+        state.branches.forEach(function (branch, bIdx) {
+          var td = document.createElement('td');
+          var pInput = document.createElement('input');
+          pInput.type = 'number';
+          pInput.step = 'any';
+          pInput.min = '0';
+          pInput.max = '1';
+          pInput.className = 'input-field input-num';
+          pInput.id = 'prob-input-' + bIdx;
+          pInput.value = branch.probability;
+          pInput.setAttribute('aria-label', 'احتمالية ' + branch.name);
+          pInput.addEventListener('input', function (e) {
+            state.branches[bIdx].probability = e.target.value;
+            updateComputedOutputs();
+          });
+          td.appendChild(pInput);
+          probRow.appendChild(td);
+        });
+
+        var probSumTd = document.createElement('td');
+        probSumTd.id = 'tableProbSumCell';
+        probSumTd.className = 'emv-cell mono-num';
+        probRow.appendChild(probSumTd);
+
+        matrixBodyEl.appendChild(probRow);
+
+        // صفوف البدائل القرارية (Alternatives & Payoffs)
+        state.alternatives.forEach(function (alt, aIdx) {
+          var tr = document.createElement('tr');
+          tr.id = 'alt-row-' + aIdx;
+
+          var nameTd = document.createElement('td');
+          var nameWrap = document.createElement('div');
+          nameWrap.className = 'alt-cell-wrap';
+
+          var altInput = document.createElement('input');
+          altInput.type = 'text';
+          altInput.className = 'input-field';
+          altInput.style.fontWeight = '600';
+          altInput.value = alt.name;
+          altInput.setAttribute('aria-label', 'اسم البديل ' + (aIdx + 1));
+          altInput.addEventListener('input', function (e) {
+            state.alternatives[aIdx].name = e.target.value;
+            updateComputedOutputs();
+          });
+          nameWrap.appendChild(altInput);
+
+          if (state.alternatives.length > 2) {
+            var removeAltBtn = document.createElement('button');
+            removeAltBtn.type = 'button';
+            removeAltBtn.className = 'btn btn-sm btn-danger-ghost';
+            removeAltBtn.textContent = 'حذف';
+            removeAltBtn.setAttribute('aria-label', 'حذف البديل ' + (aIdx + 1));
+            removeAltBtn.addEventListener('click', function () {
+              state.alternatives.splice(aIdx, 1);
+              renderAll();
+            });
+            nameWrap.appendChild(removeAltBtn);
+          }
+
+          nameTd.appendChild(nameWrap);
+          tr.appendChild(nameTd);
+
+          state.branches.forEach(function (branch, bIdx) {
+            var payoffTd = document.createElement('td');
+            var payInput = document.createElement('input');
+            payInput.type = 'number';
+            payInput.step = 'any';
+            payInput.className = 'input-field input-num';
+            payInput.id = 'payoff-input-' + aIdx + '-' + bIdx;
+            payInput.value = alt.payoffs[bIdx];
+            payInput.setAttribute('aria-label', 'العائد المالي للبديل ' + alt.name + ' عند ' + branch.name);
+            payInput.addEventListener('input', function (e) {
+              state.alternatives[aIdx].payoffs[bIdx] = e.target.value;
+              updateComputedOutputs();
+            });
+            payoffTd.appendChild(payInput);
+            tr.appendChild(payoffTd);
+          });
+
+          var emvTd = document.createElement('td');
+          emvTd.id = 'alt-emv-cell-' + aIdx;
+          emvTd.className = 'emv-cell mono-num';
+          tr.appendChild(emvTd);
+
+          matrixBodyEl.appendChild(tr);
+        });
+      }
+
+      /**
+       * تحديث ألوان الحقول، زر "تحقق من صحة البيانات"، لوحة المخرجات، ومخطط الشجرة SVG.
+       */
+      function updateComputedOutputs() {
+        var result = evaluateModel();
+
+        // إزالة/إضافة تنسيق الخطأ عن حقول الاحتمالات
+        for (var j = 0; j < state.branches.length; j++) {
+          var pEl = document.getElementById('prob-input-' + j);
+          if (pEl) {
+            var isProbBad = result.invalidProbIndices.indexOf(j) !== -1 || (!result.sumIsValid && !result.hasNumericError);
+            pEl.classList.toggle('input-invalid', isProbBad);
+          }
+        }
+
+        // إزالة/إضافة تنسيق الخطأ عن حقول العوائد المالية
+        for (var a = 0; a < state.alternatives.length; a++) {
+          for (var b = 0; b < state.branches.length; b++) {
+            var payEl = document.getElementById('payoff-input-' + a + '-' + b);
+            if (payEl) {
+              payEl.classList.toggle('input-invalid', Boolean(result.invalidPayoffCells[a + '-' + b]));
+            }
+          }
+        }
+
+        // تحديث خلية مجموع الاحتمالات داخل الجدول وبطاقة المؤشر
+        var tableSumCell = document.getElementById('tableProbSumCell');
+        var formattedSum = result.probSum !== null ? result.probSum.toFixed(3) : '—';
+        if (tableSumCell) {
+          tableSumCell.textContent = 'ΣP = ' + formattedSum;
+          tableSumCell.style.color = result.sumIsValid ? 'var(--state-valid-text)' : 'var(--state-error-text)';
+        }
+        kpiProbSumEl.textContent = formattedSum;
+        kpiProbSumEl.className = 'kpi-value mono-num ' + (result.sumIsValid ? 'positive' : 'negative');
+
+        // تحديث لون ونص زر "تحقق من صحة البيانات" وشريط الحالة حسب الدقة (هامش 0.001)
+        if (result.isValid) {
+          validateBtnEl.className = 'btn btn-validate-valid';
+          validateBtnEl.textContent = '✓ تحقق من صحة البيانات (صحيحة: ΣP = ' + result.probSum.toFixed(3) + ')';
+
+          validationBannerEl.className = 'status-banner valid';
+          validationBannerTextEl.textContent =
+            'المدخلات صحيحة ومعتمدة: مجموع الاحتمالات يساوي ' +
+            result.probSum.toFixed(3) +
+            ' (ضمن هامش الخطأ المسموح 0.001) وجميع العوائد المالية أرقام صحيحة.';
+
+          kpiProbStatusEl.textContent = 'ضمن هامش الخطأ المسموح (± 0.001)';
+          errorOutputBannerEl.style.display = 'none';
+        } else {
+          validateBtnEl.className = 'btn btn-validate-invalid';
+          validateBtnEl.textContent = '✕ تحقق من صحة البيانات (بيانات غير صحيحة)';
+
+          validationBannerEl.className = 'status-banner invalid';
+          errorOutputBannerEl.style.display = 'flex';
+
+          if (result.hasNumericError) {
+            validationBannerTextEl.textContent = NUMERIC_ERROR_MESSAGE;
+            errorOutputTextEl.textContent = NUMERIC_ERROR_MESSAGE;
+            kpiProbStatusEl.textContent = 'قيمة رقمية غير صالحة أو مفقودة';
+          } else if (result.outOfRangeProb) {
+            var rangeMsg = 'تنبيه: يجب أن تقع كل احتمالية بين 0 و 1.00 دون قيم سالبة.';
+            validationBannerTextEl.textContent = rangeMsg;
+            errorOutputTextEl.textContent = rangeMsg;
+            kpiProbStatusEl.textContent = 'خارج النطاق [0, 1]';
+          } else {
+            var sumMsg =
+              'تنبيه: مجموع الاحتمالات الحالي (' +
+              result.probSum.toFixed(4) +
+              ') لا يساوي 1.00 ضمن هامش الخطأ المسموح (0.001).';
+            validationBannerTextEl.textContent = sumMsg;
+            errorOutputTextEl.textContent = sumMsg;
+            kpiProbStatusEl.textContent = 'يجب أن يساوي المجموع 1.00 ± 0.001';
+          }
+        }
+
+        // تحديث قيم EMV للبدائل وبطاقات EMV و EPPI و EVPI
+        for (var idx = 0; idx < state.alternatives.length; idx++) {
+          var rowEl = document.getElementById('alt-row-' + idx);
+          var cellEl = document.getElementById('alt-emv-cell-' + idx);
+          var isBest = result.isValid && idx === result.bestAltIndex;
+
+          if (rowEl) {
+            rowEl.classList.toggle('row-best', isBest);
+          }
+          if (cellEl) {
+            cellEl.innerHTML = '';
+            if (result.isValid) {
+              var valSpan = document.createElement('span');
+              valSpan.textContent = formatSafeCurrency(result.altEmvs[idx]);
+              cellEl.appendChild(valSpan);
+              if (isBest) {
+                var tag = document.createElement('span');
+                tag.className = 'emv-best-tag';
+                tag.textContent = '★ القرار الأمثل';
+                cellEl.appendChild(tag);
+              }
+            } else {
+              cellEl.textContent = '—';
+            }
+          }
+        }
+
+        if (result.isValid) {
+          kpiEmvEl.textContent = formatSafeCurrency(result.maxEmv);
+          kpiEmvEl.className = 'kpi-value mono-num ' + (result.maxEmv >= 0 ? 'positive' : 'negative');
+          kpiBestAltEl.textContent = 'البديل الأمثل: ' + state.alternatives[result.bestAltIndex].name;
+
+          kpiEppiEl.textContent = formatSafeCurrency(result.eppi);
+          kpiEvpiEl.textContent = formatSafeCurrency(result.evpi);
+        } else {
+          kpiEmvEl.textContent = '—';
+          kpiEmvEl.className = 'kpi-value mono-num';
+          kpiBestAltEl.textContent = NUMERIC_ERROR_MESSAGE;
+          kpiEppiEl.textContent = '—';
+          kpiEvpiEl.textContent = '—';
+        }
+
+        renderSvgTree(result);
+      }
+
+      /* =====================================================================
+         5. رسم شجرة القرارات باستخدام SVG نقي (دون أي مكتبات خارجية)
+         ===================================================================== */
+      function renderSvgTree(result) {
+        var altCount = state.alternatives.length;
+        var branchCount = state.branches.length;
+        var totalLeaves = altCount * branchCount;
+        var rowHeight = 38;
+        var svgHeight = Math.max(240, totalLeaves * rowHeight + 48);
+        var svgWidth = 920;
+
+        // إحداثيات المستويات الثلاثة (من اليمين إلى اليسار للواجهة العربية)
+        var xRoot = 830;
+        var xChance = 540;
+        var xLeaf = 230;
+
+        var leafPositions = [];
+        var cursorY = 36;
+        for (var i = 0; i < altCount; i++) {
+          var groupYs = [];
+          for (var j = 0; j < branchCount; j++) {
+            groupYs.push(cursorY);
+            cursorY += rowHeight;
+          }
+          leafPositions.push(groupYs);
+        }
+
+        var rootY = svgHeight / 2;
+        var svgParts = [];
+        svgParts.push(
+          '<svg viewBox="0 0 ' +
+            svgWidth +
+            ' ' +
+            svgHeight +
+            '" width="100%" style="min-width:680px; display:block;" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="مخطط شجرة القرارات">'
+        );
+
+        for (var a = 0; a < altCount; a++) {
+          var ys = leafPositions[a];
+          var chanceY = (ys[0] + ys[ys.length - 1]) / 2;
+          var isBestBranch = result.isValid && a === result.bestAltIndex;
+          var altStroke = isBestBranch ? '#137333' : '#b7c2ce';
+          var altWidth = isBestBranch ? '3' : '1.75';
+
+          // وصلة عقدة القرار الرئيسية إلى عقدة الفرصة
+          svgParts.push(
+            '<path d="M ' +
+              xRoot +
+              ' ' +
+              rootY +
+              ' C ' +
+              (xRoot - 110) +
+              ' ' +
+              rootY +
+              ', ' +
+              (xChance + 110) +
+              ' ' +
+              chanceY +
+              ', ' +
+              xChance +
+              ' ' +
+              chanceY +
+              '" fill="none" stroke="' +
+              altStroke +
+              '" stroke-width="' +
+              altWidth +
+              '" />'
+          );
+
+          // اسم البديل وقيمته المتوقعة أعلى الوصلة
+          var altLabel = escapeXml(state.alternatives[a].name);
+          var altEmvText = result.isValid ? 'EMV: ' + formatSafeCurrency(result.altEmvs[a]) : '—';
+          svgParts.push(
+            '<text x="' +
+              (xChance + 24) +
+              '" y="' +
+              (chanceY - 12) +
+              '" text-anchor="start" font-size="12" font-weight="700" fill="' +
+              (isBestBranch ? '#137333' : '#122d4a') +
+              '">' +
+              altLabel +
+              '</text>'
+          );
+          svgParts.push(
+            '<text x="' +
+              (xChance + 24) +
+              '" y="' +
+              (chanceY + 6) +
+              '" text-anchor="start" font-size="11" font-family="monospace" font-weight="700" fill="#5a6b7c">' +
+              escapeXml(altEmvText) +
+              '</text>'
+          );
+
+          // وصلات الفروع الاحتمالية إلى النهايات
+          for (var b = 0; b < branchCount; b++) {
+            var ly = ys[b];
+            var pVal = parseStrictNumber(state.branches[b].probability);
+            var payVal = parseStrictNumber(state.alternatives[a].payoffs[b]);
+            var pLabel = pVal !== null ? 'P=' + pVal.toFixed(2) : 'P=؟';
+            var vLabel = payVal !== null ? formatSafeCurrency(payVal) : 'قيمة غير صالحة';
+
+            svgParts.push(
+              '<path d="M ' +
+                xChance +
+                ' ' +
+                chanceY +
+                ' C ' +
+                (xChance - 100) +
+                ' ' +
+                chanceY +
+                ', ' +
+                (xLeaf + 100) +
+                ' ' +
+                ly +
+                ', ' +
+                xLeaf +
+                ' ' +
+                ly +
+                '" fill="none" stroke="' +
+                (isBestBranch ? '#9cd4ac' : '#d5d0c5') +
+                '" stroke-width="1.5" />'
+            );
+
+            // مثلث النهاية + اسم الحالة والعائد المالي
+            svgParts.push(
+              '<polygon points="' +
+                xLeaf +
+                ',' +
+                (ly - 6) +
+                ' ' +
+                (xLeaf - 10) +
+                ',' +
+                ly +
+                ' ' +
+                xLeaf +
+                ',' +
+                (ly + 6) +
+                '" fill="#4a5e73" />'
+            );
+
+            svgParts.push(
+              '<text x="' +
+                (xLeaf - 18) +
+                '" y="' +
+                (ly + 4) +
+                '" text-anchor="start" font-size="11.5" font-weight="600" fill="#122d4a">' +
+                escapeXml(state.branches[b].name) +
+                ' (' +
+                escapeXml(pLabel) +
+                ') ← ' +
+                escapeXml(vLabel) +
+                '</text>'
+            );
+          }
+
+          // دائرة عقدة الفرصة (Chance Node)
+          svgParts.push(
+            '<circle cx="' +
+              xChance +
+              '" cy="' +
+              chanceY +
+              '" r="11" fill="#fff8e1" stroke="#9e7823" stroke-width="2.5" />'
+          );
+        }
+
+        // مربع عقدة القرار الجذرية (Decision Node)
+        svgParts.push(
+          '<rect x="' +
+            (xRoot - 13) +
+            '" y="' +
+            (rootY - 13) +
+            '" width="26" height="26" fill="#122d4a" stroke="#0d2136" stroke-width="2" />'
+        );
+        svgParts.push(
+          '<text x="' +
+            (xRoot + 20) +
+            '" y="' +
+            (rootY + 4) +
+            '" text-anchor="end" font-size="12.5" font-weight="700" fill="#122d4a">عقدة القرار</text>'
+        );
+
+        svgParts.push('</svg>');
+        treeVisualWrapEl.innerHTML = svgParts.join('');
+      }
+
+      function escapeXml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function renderAll() {
+        renderTableStructure();
+        updateComputedOutputs();
+      }
+
+      /* =====================================================================
+         6. ربط الأحداث والأزرار (إضافة/حذف، ضبط الاحتمالات، التحقق، Modal)
+         ===================================================================== */
+      document.getElementById('addBranchBtn').addEventListener('click', function () {
+        var nextIndex = state.branches.length + 1;
+        state.branches.push({ name: 'فرع ' + nextIndex, probability: '0' });
+        state.alternatives.forEach(function (alt) {
+          alt.payoffs.push('0');
+        });
+        renderAll();
+      });
+
+      document.getElementById('addAltBtn').addEventListener('click', function () {
+        var nextIndex = state.alternatives.length + 1;
+        var emptyPayoffs = state.branches.map(function () {
+          return '0';
+        });
+        state.alternatives.push({ name: 'بديل قرار ' + nextIndex, payoffs: emptyPayoffs });
+        renderAll();
+      });
+
+      document.getElementById('normalizeProbBtn').addEventListener('click', function () {
+        var numericProbs = state.branches.map(function (b) {
+          var v = parseStrictNumber(b.probability);
+          return v !== null && v > 0 ? v : 0;
+        });
+        var total = numericProbs.reduce(function (acc, val) {
+          return acc + val;
+        }, 0);
+
+        if (total <= 0) {
+          var equalShare = Number((1 / state.branches.length).toFixed(4));
+          var running = 0;
+          state.branches.forEach(function (b, idx) {
+            if (idx === state.branches.length - 1) {
+              b.probability = String(Number((1 - running).toFixed(4)));
+            } else {
+              b.probability = String(equalShare);
+              running += equalShare;
+            }
+          });
+        } else {
+          var sumExceptLast = 0;
+          state.branches.forEach(function (b, idx) {
+            if (idx === state.branches.length - 1) {
+              b.probability = String(Number(Math.max(0, 1 - sumExceptLast).toFixed(4)));
+            } else {
+              var scaled = Number((numericProbs[idx] / total).toFixed(4));
+              b.probability = String(scaled);
+              sumExceptLast += scaled;
+            }
+          });
+        }
+        renderAll();
+      });
+
+      // زر التحقق الصريح من صحة البيانات
+      validateBtnEl.addEventListener('click', function () {
+        updateComputedOutputs();
+      });
+
+      function applyBenchmarkCase() {
+        state = createBenchmarkState();
+        renderAll();
+      }
+
+      document.getElementById('loadBenchmarkBtn').addEventListener('click', applyBenchmarkCase);
+
+      // فتح وإغلاق النافذة المنبثقة للشفافية المنهجية
+      function openModal() {
+        modalEl.classList.add('open');
+        document.getElementById('closeModalXBtn').focus();
+      }
+
+      function closeModal() {
+        modalEl.classList.remove('open');
+        document.getElementById('openMethodologyBtn').focus();
+      }
+
+      document.getElementById('openMethodologyBtn').addEventListener('click', openModal);
+      document.getElementById('closeModalXBtn').addEventListener('click', closeModal);
+      document.getElementById('closeModalFooterBtn').addEventListener('click', closeModal);
+      document.getElementById('modalApplyTestBtn').addEventListener('click', function () {
+        applyBenchmarkCase();
+        closeModal();
+      });
+
+      modalEl.addEventListener('click', function (e) {
+        if (e.target === modalEl) {
+          closeModal();
+        }
+      });
+
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && modalEl.classList.contains('open')) {
+          closeModal();
+        }
+      });
+
+      document.getElementById('exportDecisionPdfBtn').addEventListener('click', function () {
+        var res = evaluateModel();
+        var mandatoryValues = [];
+        var inputs = [];
+
+        state.branches.forEach(function (branch) {
+          mandatoryValues.push(branch.probability);
+          inputs.push({
+            label: 'احتمالية: ' + branch.name,
+            value: branch.probability
+          });
+        });
+
+        state.alternatives.forEach(function (alt) {
+          var rowLabels = [];
+          state.branches.forEach(function (branch, bIdx) {
+            var val = alt.payoffs[bIdx];
+            mandatoryValues.push(val);
+            rowLabels.push(branch.name + ': ' + val);
+          });
+          inputs.push({
+            label: 'عوائد البديل (' + alt.name + ')',
+            value: rowLabels.join(' | ')
+          });
+        });
+
+        var bestName =
+          res.isValid && res.bestAltIndex >= 0
+            ? state.alternatives[res.bestAltIndex].name
+            : '—';
+
+        window.MuhkamAuditReport.exportReport({
+          toolName: 'محلل شجرة القرارات وحساب EMV و EPPI و EVPI',
+          fileName: 'decision-tree-evpi-audit',
+          isValid: res.isValid,
+          mandatoryValues: mandatoryValues,
+          inputs: inputs,
+          equations: [
+            { name: 'القيمة النقدية المتوقعة (EMV)', formula: 'EMV = Σ(Pi * Vi)' },
+            { name: 'العائد المتوقع مع المعلومات التامة (EPPI)', formula: 'EPPI = Σ(Pi * max_j(Vij))' },
+            { name: 'قيمة المعلومات التامة (EVPI)', formula: 'EVPI = EPPI - Max(EMV)' }
+          ],
+          results: res.isValid
+            ? [
+                { label: 'أعلى قيمة نقدية متوقعة Max(EMV)', value: formatSafeCurrency(res.maxEmv) },
+                { label: 'البديل الأمثل المختار', value: bestName },
+                { label: 'العائد المتوقع مع المعلومات التامة (EPPI)', value: formatSafeCurrency(res.eppi) },
+                { label: 'قيمة المعلومات التامة (EVPI)', value: formatSafeCurrency(res.evpi) },
+                { label: 'مجموع الاحتمالات (ΣPi)', value: res.probSum.toFixed(3) }
+              ]
+            : [],
+          interpretation: res.isValid
+            ? 'وفق افتراض الحياد تجاه المخاطرة (Risk-Neutral)، يحقق البديل "' +
+              bestName +
+              '" أعلى قيمة نقدية متوقعة قدرها ' +
+              formatSafeCurrency(res.maxEmv) +
+              '، بينما تمثل قيمة المعلومات التامة EVPI = ' +
+              formatSafeCurrency(res.evpi) +
+              ' السقف الأعلى لتكلفة شراء دراسة تنبؤ إضافية.'
+            : 'يرجى التحقق من صحة المدخلات.'
+        });
+      });
+
+      // التشغيل الأولي عند تحميل الصفحة
+      renderAll();
+    })();
+  </script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" defer></script>
+  <script src="./audit-report-exporter.js"></script>
+</body>
+</html>

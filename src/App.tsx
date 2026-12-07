@@ -15,6 +15,7 @@ import {
   Compass,
   Factory,
   ShieldCheck,
+  TrendingUp,
   Users,
 } from 'lucide-react';
 import { AppliedCapstoneView } from './components/AppliedCapstoneView';
@@ -57,6 +58,9 @@ const DEPARTMENT_ICONS: Record<DepartmentId, React.ReactNode> = {
   'human-resources': <Users className="w-5 h-5 text-[#122D4A]" strokeWidth={1.75} />,
   'industrial-engineering': (
     <Factory className="w-5 h-5 text-[#122D4A]" strokeWidth={1.75} />
+  ),
+  'marketing-sales': (
+    <TrendingUp className="w-5 h-5 text-[#122D4A]" strokeWidth={1.75} />
   ),
 };
 
@@ -531,7 +535,7 @@ const DepartmentView: React.FC<{ forcedSlug?: string }> = ({ forcedSlug }) => {
               <p className="text-xs font-medium text-[#5A6B7C] mb-3">
                 {t.department.switchHeading}
               </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                 {DEPARTMENTS.map((item) => {
                   const isCurrent = item.id === department.id;
                   const itemStatus = isAr ? item.statusAr : item.statusEn;
@@ -578,7 +582,7 @@ const DepartmentView: React.FC<{ forcedSlug?: string }> = ({ forcedSlug }) => {
               <p className="text-xs font-medium text-[#5A6B7C] mb-3">
                 {t.department.switchHeading}
               </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                 {DEPARTMENTS.map((item) => {
                   const isCurrent = item.id === department.id;
                   const itemStatus = isAr ? item.statusAr : item.statusEn;
@@ -721,6 +725,18 @@ const LocalizedShell: React.FC = () => {
             element={<IndustrialCalculators initialCalculator="npv" standalone />}
           />
           <Route
+            path="departments/industrial-engineering/calculators/spc"
+            element={<IndustrialCalculators initialCalculator="spc" standalone />}
+          />
+          <Route
+            path="departments/industrial-engineering/calculators/sustainable-ie"
+            element={<IndustrialCalculators initialCalculator="sustainable" standalone />}
+          />
+          <Route
+            path="departments/industrial-engineering/sustainable-ie"
+            element={<IndustrialCalculators initialCalculator="sustainable" standalone />}
+          />
+          <Route
             path="departments/industrial-engineering/manufacturing-production/oee-calculator"
             element={<IndustrialCalculators initialCalculator="oee" standalone />}
           />
@@ -731,6 +747,10 @@ const LocalizedShell: React.FC = () => {
           <Route
             path="departments/industrial-engineering/supply-chain-logistics/eoq-calculator"
             element={<SupplyChainLogisticsView initialTab="eoq" />}
+          />
+          <Route
+            path="departments/industrial-engineering/quality-reliability/spc-calculator"
+            element={<IndustrialCalculators initialCalculator="spc" standalone />}
           />
           <Route
             path="departments/industrial-engineering/quality-reliability/mtbf-calculator"

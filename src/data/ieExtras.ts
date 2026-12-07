@@ -67,7 +67,8 @@ export interface IEExcelTemplateSpec {
     | 'regression-ts'
     | 'clinic-queue'
     | 'oee-six-losses'
-    | 'abc-xyz-rop';
+    | 'abc-xyz-rop'
+    | 'sustainable-lca';
   interactivePath?: string;
 }
 
@@ -471,6 +472,23 @@ export const IE_EXCEL_TEMPLATES: IEExcelTemplateSpec[] = [
     sheetsEn: ['Start_Here', 'Downtime_Log', 'KPI_Dashboard', 'Checks'],
     formulasSummary: '=SUMIFS(Downtime, Machine, A5) | Availability = 1 - Down/Planned',
     presetType: 'kpi-dashboard',
+  },
+  {
+    id: 'sustainable-ie-lca',
+    axisId: 'manufacturing-production',
+    subFieldCode: '2.5',
+    fileName: 'MuhkamWare_2_5_Sustainable_IE_LCA.xlsx',
+    titleAr: 'الهندسة الصناعية المستدامة: كفاءة الطاقة وتحليل دورة الحياة المبسطة (LCA)',
+    titleEn: 'Sustainable IE: Process Energy Efficiency & Simplified LCA Model',
+    descriptionAr:
+      'نموذج متكامل للمشاريع الصغيرة والمتوسطة لحساب كثافة الطاقة (SEC)، البصمة الكربونية Gate-to-Gate، هدر الخردة، والاسترداد الأخضر (SDG 9 & 12).',
+    descriptionEn:
+      'SME manufacturing workbook computing Specific Energy Consumption (SEC), Gate-to-Gate CO₂e footprint, scrap yield carbon penalty, and solar/efficiency abatement payback.',
+    sheetsAr: ['ابدأ هنا', 'المدخلات', 'نموذج الطاقة وLCA', 'الفحص'],
+    sheetsEn: ['Start_Here', 'Inputs', 'LCA_Energy_Engine', 'Checks'],
+    formulasSummary: 'SEC = (Elec + Fuel*277.78)/Units | GrossMass = NetMass/(1-Scrap) | CF = Mat + Scope1 + Scope2 + Freight',
+    presetType: 'sustainable-lca',
+    interactivePath: '/departments/industrial-engineering/calculators/sustainable-ie',
   },
 
   // Axis 03: Supply Chain & Logistics

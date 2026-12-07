@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  AlertCircle,
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
@@ -13,8 +14,15 @@ import {
 import { useLanguage } from '../contexts/LanguageContext';
 import { IE_EXCEL_TEMPLATES } from '../data/ieExtras';
 import { downloadIETemplateXlsx } from '../utils/ieTemplatesExcel';
+import {
+  MethodologyTransparencyButton,
+  VVCertificateStrip,
+} from './MethodologyTransparencyButton';
+import { SustainableIECalculator } from './SustainableIECalculator';
+import { SpcCapabilityCalculator } from './SpcCapabilityCalculator';
+import { AuditReportExportButton } from './AuditReportExportButton';
 
-export type IndustrialCalculatorTab = 'all' | 'eoq' | 'oee' | 'mtbf' | 'npv';
+export type IndustrialCalculatorTab = 'all' | 'eoq' | 'oee' | 'mtbf' | 'npv' | 'sustainable' | 'spc';
 
 /* ============================================================================
  * Pure Calculation Engines: EOQ, OEE, and MTBF
@@ -349,6 +357,61 @@ export const OeeCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <MethodologyTransparencyButton toolId="oee" />
+          <AuditReportExportButton
+            variant="compact"
+            toolName={
+              isAr
+                ? 'حاسبة الفعالية الشاملة للمعدات (OEE)'
+                : 'Overall Equipment Effectiveness (OEE)'
+            }
+            fileName="oee-audit-report"
+            isValid={
+              Number.isFinite(plannedMin) &&
+              plannedMin > 0 &&
+              Number.isFinite(downtimeMin) &&
+              downtimeMin >= 0 &&
+              downtimeMin < plannedMin &&
+              Number.isFinite(idealCycleSec) &&
+              idealCycleSec > 0 &&
+              Number.isFinite(totalUnits) &&
+              totalUnits >= 0 &&
+              Number.isFinite(goodUnits) &&
+              goodUnits >= 0 &&
+              goodUnits <= totalUnits
+            }
+            mandatoryValues={[plannedMin, downtimeMin, idealCycleSec, totalUnits, goodUnits]}
+            inputs={[
+              { label: isAr ? 'الوقت المخطط (دقيقة)' : 'Planned Time (min)', value: plannedMin },
+              { label: isAr ? 'التوقفات (دقيقة)' : 'Downtime (min)', value: downtimeMin },
+              { label: isAr ? 'الزمن المثالي للدورة (ث)' : 'Ideal Cycle (sec)', value: idealCycleSec },
+              { label: isAr ? 'إجمالي الوحدات' : 'Total Units', value: totalUnits },
+              { label: isAr ? 'الوحدات السليمة' : 'Good Units', value: goodUnits },
+            ]}
+            equations={[
+              { name: 'Availability (A)', formula: 'A = (Planned Time - Downtime) / Planned Time' },
+              { name: 'Performance (P)', formula: 'P = (Ideal Cycle × Total Units) / (Operating Time × 60)' },
+              { name: 'Quality (Q)', formula: 'Q = Good Units / Total Units' },
+              { name: 'OEE', formula: 'OEE = A × P × Q' },
+            ]}
+            results={[
+              { label: isAr ? 'التوافر (A)' : 'Availability', value: `${(metrics.availability * 100).toFixed(1)}%` },
+              { label: isAr ? 'الأداء (P)' : 'Performance', value: `${(metrics.performance * 100).toFixed(1)}%` },
+              { label: isAr ? 'الجودة (Q)' : 'Quality', value: `${(metrics.quality * 100).toFixed(1)}%` },
+              { label: 'OEE', value: `${(metrics.oee * 100).toFixed(1)}%` },
+            ]}
+            interpretation={
+              isAr
+                ? `تبلغ الفعالية الشاملة للمعدات ${(metrics.oee * 100).toFixed(1)}% (المعيار العالمي ≥ 85%). القيد الأكبر هو ${
+                    metrics.minPillar === 'availability'
+                      ? 'التوافر'
+                      : metrics.minPillar === 'performance'
+                      ? 'الأداء'
+                      : 'الجودة'
+                  }.`
+                : `Overall Equipment Effectiveness is ${(metrics.oee * 100).toFixed(1)}% (World-Class ≥ 85%). Primary bottleneck: ${metrics.minPillar}.`
+            }
+          />
           <button
             type="button"
             disabled={downloadingFactory}
@@ -373,6 +436,46 @@ export const OeeCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
         </div>
       </div>
 
+      <VVCertificateStrip toolId="oee" />
+
+      {(plannedMin <= 0 ||
+        downtimeMin < 0 ||
+        downtimeMin >= plannedMin ||
+        idealCycleSec <= 0 ||
+        totalUnits < 0 ||
+        goodUnits < 0 ||
+        goodUnits > totalUnits) && (
+        <div
+          role="alert"
+          className="bg-[#FCE8E6] border border-[#F5C2C0] px-4 py-2.5 text-xs text-[#C5221F] flex items-start gap-2"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <div className="space-y-0.5 font-medium">
+            {(plannedMin <= 0 || downtimeMin < 0 || downtimeMin >= plannedMin) && (
+              <div>
+                {isAr
+                  ? 'قيد التوافرية: يجب أن يكون الوقت المخطط > 0 والتوقفات غير سالبة وأقل من الوقت المخطط.'
+                  : 'Availability Constraint: Planned Time must be > 0 and 0 <= Downtime < Planned Time.'}
+              </div>
+            )}
+            {idealCycleSec <= 0 && (
+              <div>
+                {isAr
+                  ? 'قيد الأداء: الزمن المثالي للدورة يجب أن يكون موجباً (> 0 ثانية).'
+                  : 'Performance Constraint: Ideal Cycle Time must be > 0 seconds.'}
+              </div>
+            )}
+            {(totalUnits < 0 || goodUnits < 0 || goodUnits > totalUnits) && (
+              <div>
+                {isAr
+                  ? 'قيد الجودة: الوحدات السليمة يجب أن تكون غير سالبة وألا تتجاوز إجمالي الوحدات المنتجة.'
+                  : 'Quality Constraint: Good Units must be >= 0 and cannot exceed Total Units.'}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Inputs (#EEF4FB editable style) */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <label className="block bg-white border border-[#E3E0D8] p-3">
@@ -384,7 +487,11 @@ export const OeeCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
             min={1}
             value={plannedMin}
             onChange={(e) => setPlannedMin(Number(e.target.value))}
-            className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:outline-none focus:border-[#122D4A]"
+            className={`w-full px-2.5 py-1.5 text-sm font-mono-num font-bold border focus:outline-none ${
+              plannedMin <= 0
+                ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
+            }`}
           />
         </label>
 
@@ -397,7 +504,11 @@ export const OeeCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
             min={0}
             value={downtimeMin}
             onChange={(e) => setDowntimeMin(Number(e.target.value))}
-            className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:outline-none focus:border-[#122D4A]"
+            className={`w-full px-2.5 py-1.5 text-sm font-mono-num font-bold border focus:outline-none ${
+              downtimeMin < 0 || downtimeMin >= plannedMin
+                ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
+            }`}
           />
         </label>
 
@@ -411,7 +522,11 @@ export const OeeCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
             step={0.5}
             value={idealCycleSec}
             onChange={(e) => setIdealCycleSec(Number(e.target.value))}
-            className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:outline-none focus:border-[#122D4A]"
+            className={`w-full px-2.5 py-1.5 text-sm font-mono-num font-bold border focus:outline-none ${
+              idealCycleSec <= 0
+                ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
+            }`}
           />
         </label>
 
@@ -424,7 +539,11 @@ export const OeeCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
             min={0}
             value={totalUnits}
             onChange={(e) => setTotalUnits(Number(e.target.value))}
-            className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:outline-none focus:border-[#122D4A]"
+            className={`w-full px-2.5 py-1.5 text-sm font-mono-num font-bold border focus:outline-none ${
+              totalUnits < 0
+                ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
+            }`}
           />
         </label>
 
@@ -437,7 +556,11 @@ export const OeeCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
             min={0}
             value={goodUnits}
             onChange={(e) => setGoodUnits(Number(e.target.value))}
-            className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:outline-none focus:border-[#122D4A]"
+            className={`w-full px-2.5 py-1.5 text-sm font-mono-num font-bold border focus:outline-none ${
+              goodUnits < 0 || goodUnits > totalUnits
+                ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
+            }`}
           />
         </label>
       </div>
@@ -655,7 +778,54 @@ export const EoqCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
           </h4>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <MethodologyTransparencyButton toolId="eoq" />
+          <AuditReportExportButton
+            variant="compact"
+            toolName={
+              isAr
+                ? 'حاسبة الكمية الاقتصادية للطلب (EOQ) ومخزون الأمان'
+                : 'EOQ, Safety Stock & ROP Calculator'
+            }
+            fileName="eoq-panel-audit"
+            isValid={
+              Number.isFinite(annualDemand) &&
+              annualDemand > 0 &&
+              Number.isFinite(orderCost) &&
+              orderCost > 0 &&
+              Number.isFinite(holdingCost) &&
+              holdingCost > 0 &&
+              Number.isFinite(leadTimeDays) &&
+              leadTimeDays >= 0 &&
+              Number.isFinite(dailyStdDev) &&
+              dailyStdDev >= 0
+            }
+            mandatoryValues={[annualDemand, orderCost, holdingCost, leadTimeDays, dailyStdDev]}
+            inputs={[
+              { label: isAr ? 'الطلب السنوي (D)' : 'Annual Demand (D)', value: annualDemand },
+              { label: isAr ? 'تكلفة الطلب (S)' : 'Order Cost (S)', value: orderCost },
+              { label: isAr ? 'تكلفة التخزين (H)' : 'Holding Cost (H)', value: holdingCost },
+              { label: isAr ? 'مهلة التوريد (أيام)' : 'Lead Time (days)', value: leadTimeDays },
+              { label: isAr ? 'انحراف الطلب اليومي (σ)' : 'Daily Std Dev (σ)', value: dailyStdDev },
+              { label: isAr ? 'معامل الخدمة (Z)' : 'Service Z-Score', value: serviceZ },
+            ]}
+            equations={[
+              { name: 'EOQ', formula: 'EOQ = √(2 · D · S / H)' },
+              { name: 'Safety Stock', formula: 'SS = ⌈Z · σ · √L⌉' },
+              { name: 'Reorder Point', formula: 'ROP = ⌈(D / W) · L + SS⌉' },
+            ]}
+            results={[
+              { label: 'EOQ*', value: res.eoqUnits },
+              { label: 'ROP', value: res.rop },
+              { label: 'Safety Stock', value: res.safetyStock },
+              { label: isAr ? 'التكلفة السنوية المثلى' : 'Min Annual Cost', value: res.totalInventoryCost.toFixed(2) },
+            ]}
+            interpretation={
+              isAr
+                ? `الكمية الاقتصادية المثلى هي ${res.eoqUnits} وحدة بمعدل ${res.ordersPerYear.toFixed(1)} طلبية سنوياً، وتُطلب عند رصيد ${res.rop} وحدة.`
+                : `Optimal order quantity is ${res.eoqUnits} units (${res.ordersPerYear.toFixed(1)} orders/yr), triggering replenishment at ${res.rop} units.`
+            }
+          />
           <select
             aria-label={
               isAr ? 'أيام العمل السنوية' : 'Working Days per Year'
@@ -679,6 +849,26 @@ export const EoqCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
         </div>
       </div>
 
+      <VVCertificateStrip toolId="eoq" />
+
+      {(annualDemand <= 0 ||
+        orderCost <= 0 ||
+        holdingCost <= 0 ||
+        leadTimeDays < 0 ||
+        dailyStdDev < 0) && (
+        <div
+          role="alert"
+          className="bg-[#FCE8E6] border border-[#F5C2C0] px-4 py-2.5 text-xs text-[#C5221F] flex items-start gap-2 font-medium"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>
+            {isAr
+              ? 'تنبيه المدخلات الهندسية: الطلب السنوي (D) وتكلفة الطلب (S) وتكلفة التخزين (H) يجب أن تكون > 0، ومهلة التوريد والانحراف المعياري غير سالبين.'
+              : 'Input Validation Error: Annual Demand (D), Order Cost (S), and Holding Cost (H) must be > 0; Lead Time and Std Dev must be >= 0.'}
+          </span>
+        </div>
+      )}
+
       {/* Inputs */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         <label className="block bg-white border border-[#E3E0D8] p-3">
@@ -690,7 +880,11 @@ export const EoqCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
             min={1}
             value={annualDemand}
             onChange={(e) => setAnnualDemand(Number(e.target.value))}
-            className="w-full px-2 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+            className={`w-full px-2 py-1.5 text-sm font-mono-num font-bold border ${
+              annualDemand <= 0
+                ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
+            }`}
           />
         </label>
 
@@ -704,7 +898,11 @@ export const EoqCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
             step="any"
             value={orderCost}
             onChange={(e) => setOrderCost(Number(e.target.value))}
-            className="w-full px-2 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+            className={`w-full px-2 py-1.5 text-sm font-mono-num font-bold border ${
+              orderCost <= 0
+                ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
+            }`}
           />
         </label>
 
@@ -718,7 +916,11 @@ export const EoqCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
             step="any"
             value={holdingCost}
             onChange={(e) => setHoldingCost(Number(e.target.value))}
-            className="w-full px-2 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+            className={`w-full px-2 py-1.5 text-sm font-mono-num font-bold border ${
+              holdingCost <= 0
+                ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
+            }`}
           />
         </label>
 
@@ -731,7 +933,11 @@ export const EoqCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
             min={0}
             value={leadTimeDays}
             onChange={(e) => setLeadTimeDays(Number(e.target.value))}
-            className="w-full px-2 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+            className={`w-full px-2 py-1.5 text-sm font-mono-num font-bold border ${
+              leadTimeDays < 0
+                ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
+            }`}
           />
         </label>
 
@@ -745,7 +951,11 @@ export const EoqCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
             step="any"
             value={dailyStdDev}
             onChange={(e) => setDailyStdDev(Number(e.target.value))}
-            className="w-full px-2 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+            className={`w-full px-2 py-1.5 text-sm font-mono-num font-bold border ${
+              dailyStdDev < 0
+                ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
+            }`}
           />
         </label>
 
@@ -902,15 +1112,82 @@ export const ReliabilityCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
           </h4>
         </div>
 
-        <button
-          type="button"
-          onClick={resetDefaults}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-[#E3E0D8] hover:border-[#122D4A] text-[#122D4A]"
-        >
-          <RotateCcw className="w-3 h-3" />
-          <span>{isAr ? 'مثال قياسي' : 'Reset Example'}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <MethodologyTransparencyButton toolId="mtbf" />
+          <AuditReportExportButton
+            variant="compact"
+            toolName={
+              isAr
+                ? 'حاسبة الاعتمادية والتوافر (MTBF / MTTR)'
+                : 'Reliability & Availability (MTBF / MTTR)'
+            }
+            fileName="mtbf-reliability-audit"
+            isValid={
+              Number.isFinite(horizonHours) &&
+              horizonHours > 0 &&
+              Number.isFinite(failures) &&
+              failures >= 1 &&
+              Number.isFinite(repairHours) &&
+              repairHours >= 0 &&
+              repairHours < horizonHours &&
+              Number.isFinite(missionHours) &&
+              missionHours >= 0
+            }
+            mandatoryValues={[horizonHours, failures, repairHours, missionHours]}
+            inputs={[
+              { label: isAr ? 'ساعات المراقبة' : 'Horizon (hrs)', value: horizonHours },
+              { label: isAr ? 'عدد الأعطال' : 'Failures (n)', value: failures },
+              { label: isAr ? 'ساعات الإصلاح' : 'Repair Hours', value: repairHours },
+              { label: isAr ? 'زمن المهمة' : 'Mission Time (hrs)', value: missionHours },
+            ]}
+            equations={[
+              { name: 'MTBF', formula: 'MTBF = (Horizon - Repair Hours) / Failures' },
+              { name: 'MTTR', formula: 'MTTR = Repair Hours / Failures' },
+              { name: 'Inherent Availability', formula: 'Ai = MTBF / (MTBF + MTTR)' },
+              { name: 'Mission Reliability', formula: 'R(t) = exp(-t / MTBF)' },
+            ]}
+            results={[
+              { label: 'MTBF', value: `${rel.mtbf.toFixed(2)} hrs` },
+              { label: 'MTTR', value: `${rel.mttr.toFixed(2)} hrs` },
+              { label: isAr ? 'التوافر الجوهري' : 'Availability (Ai)', value: `${(rel.availability * 100).toFixed(2)}%` },
+              { label: `R(${missionHours}h)`, value: `${(rel.missionRel * 100).toFixed(2)}%` },
+            ]}
+            interpretation={
+              isAr
+                ? `متوسط الوقت بين الأعطال ${rel.mtbf.toFixed(1)} ساعة، ومعدل التوافر الجوهري ${(rel.availability * 100).toFixed(2)}%، واحتمال إنجاز مهمة ${missionHours} ساعة دون عطل هو ${(rel.missionRel * 100).toFixed(1)}%.`
+                : `MTBF is ${rel.mtbf.toFixed(1)} hrs, inherent availability is ${(rel.availability * 100).toFixed(2)}%, and zero-failure mission reliability for ${missionHours}h is ${(rel.missionRel * 100).toFixed(1)}%.`
+            }
+          />
+          <button
+            type="button"
+            onClick={resetDefaults}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-[#E3E0D8] hover:border-[#122D4A] text-[#122D4A]"
+          >
+            <RotateCcw className="w-3 h-3" />
+            <span>{isAr ? 'مثال قياسي' : 'Reset Example'}</span>
+          </button>
+        </div>
       </div>
+
+      <VVCertificateStrip toolId="mtbf" />
+
+      {(horizonHours <= 0 ||
+        failures <= 0 ||
+        repairHours < 0 ||
+        repairHours >= horizonHours ||
+        missionHours < 0) && (
+        <div
+          role="alert"
+          className="bg-[#FCE8E6] border border-[#F5C2C0] px-4 py-2.5 text-xs text-[#C5221F] flex items-start gap-2 font-medium"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>
+            {isAr
+              ? 'تنبيه التحقق الهندسي: يجب أن يكون إجمالي الساعات > 0، عدد الأعطال ≥ 1، وساعات الإصلاح غير سالبة وأقل من أفق التشغيل، وزمن المهمة ≥ 0.'
+              : 'Reliability Validation Error: Horizon > 0, Failures >= 1, 0 <= Repair Hours < Horizon, and Mission Time >= 0.'}
+          </span>
+        </div>
+      )}
 
       {/* Inputs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -925,7 +1202,11 @@ export const ReliabilityCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
             min={1}
             value={horizonHours}
             onChange={(e) => setHorizonHours(Number(e.target.value))}
-            className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+            className={`w-full px-2.5 py-1.5 text-sm font-mono-num font-bold border ${
+              horizonHours <= 0
+                ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
+            }`}
           />
         </label>
 
@@ -938,7 +1219,11 @@ export const ReliabilityCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
             min={1}
             value={failures}
             onChange={(e) => setFailures(Number(e.target.value))}
-            className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+            className={`w-full px-2.5 py-1.5 text-sm font-mono-num font-bold border ${
+              failures <= 0
+                ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
+            }`}
           />
         </label>
 
@@ -954,7 +1239,11 @@ export const ReliabilityCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
             step="any"
             value={repairHours}
             onChange={(e) => setRepairHours(Number(e.target.value))}
-            className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+            className={`w-full px-2.5 py-1.5 text-sm font-mono-num font-bold border ${
+              repairHours < 0 || repairHours >= horizonHours
+                ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
+            }`}
           />
         </label>
 
@@ -967,7 +1256,11 @@ export const ReliabilityCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
             min={0}
             value={missionHours}
             onChange={(e) => setMissionHours(Number(e.target.value))}
-            className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+            className={`w-full px-2.5 py-1.5 text-sm font-mono-num font-bold border ${
+              missionHours < 0
+                ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
+            }`}
           />
         </label>
       </div>
@@ -1092,15 +1385,89 @@ export const NpvPaybackCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
           </h4>
         </div>
 
-        <button
-          type="button"
-          onClick={resetDefaults}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-[#E3E0D8] hover:border-[#122D4A] text-[#122D4A]"
-        >
-          <RotateCcw className="w-3 h-3" />
-          <span>{isAr ? 'مثال قياسي' : 'Reset Example'}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <MethodologyTransparencyButton toolId="npv" />
+          <AuditReportExportButton
+            variant="compact"
+            toolName={
+              isAr
+                ? 'حاسبة الاقتصاد الهندسي (NPV · IRR · Payback)'
+                : 'Engineering Economy (NPV, IRR & Payback)'
+            }
+            fileName="npv-payback-audit"
+            isValid={
+              Number.isFinite(capex) &&
+              capex >= 0 &&
+              Number.isFinite(annualSavings) &&
+              Number.isFinite(discountRatePct) &&
+              discountRatePct >= 0 &&
+              discountRatePct <= 100 &&
+              Number.isFinite(years) &&
+              years >= 1 &&
+              years <= 60
+            }
+            mandatoryValues={[capex, annualSavings, discountRatePct, years]}
+            inputs={[
+              { label: isAr ? 'الاستثمار الأولي CAPEX' : 'Initial CAPEX ($)', value: capex },
+              { label: isAr ? 'التوفير السنوي' : 'Annual Savings ($)', value: annualSavings },
+              { label: isAr ? 'معدل الخصم (%)' : 'Discount Rate (%)', value: `${discountRatePct}%` },
+              { label: isAr ? 'العمر التشغيلي (سنوات)' : 'Horizon (Years)', value: years },
+            ]}
+            equations={[
+              { name: 'Net Present Value', formula: 'NPV = -CAPEX + Σ [CF_t / (1 + r)^t]' },
+              { name: 'Benefit-Cost Ratio', formula: 'BCR = PV(Inflows) / CAPEX' },
+            ]}
+            results={[
+              { label: 'NPV', value: `$${econ.npv.toFixed(2)}` },
+              {
+                label: 'IRR',
+                value: econ.irrPct !== null ? `${econ.irrPct.toFixed(2)}%` : '—',
+              },
+              {
+                label: isAr ? 'الاسترداد البسيط' : 'Simple Payback',
+                value: econ.simplePayback !== null ? `${econ.simplePayback.toFixed(2)} yrs` : '—',
+              },
+              {
+                label: isAr ? 'الاسترداد المخصوم' : 'Discounted Payback',
+                value: econ.discountedPayback !== null ? `${econ.discountedPayback.toFixed(2)} yrs` : '—',
+              },
+            ]}
+            interpretation={
+              econ.viable
+                ? isAr
+                  ? `المشروع مجدٍ اقتصادياً (NPV = $${econ.npv.toFixed(0)} > 0) عند معدل خصم ${discountRatePct}% مع نسبة منفعة إلى تكلفة BCR = ${econ.bcr.toFixed(2)}.`
+                  : `Economically viable (NPV = $${econ.npv.toFixed(0)} > 0) at ${discountRatePct}% discount rate with BCR = ${econ.bcr.toFixed(2)}.`
+                : isAr
+                ? `صافي القيمة الحالية غير موجب (NPV = $${econ.npv.toFixed(0)}) عند معدل الخصم الحالي؛ يتطلب المشروع مراجعة التكلفة الاستثمارية أو الوفورات.`
+                : `Non-positive NPV ($${econ.npv.toFixed(0)}) at the selected discount rate; review CAPEX or annual cash inflows.`
+            }
+          />
+          <button
+            type="button"
+            onClick={resetDefaults}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-[#E3E0D8] hover:border-[#122D4A] text-[#122D4A]"
+          >
+            <RotateCcw className="w-3 h-3" />
+            <span>{isAr ? 'مثال قياسي' : 'Reset Example'}</span>
+          </button>
+        </div>
       </div>
+
+      <VVCertificateStrip toolId="npv" />
+
+      {(capex < 0 || discountRatePct < 0 || discountRatePct > 100 || years <= 0 || years > 60) && (
+        <div
+          role="alert"
+          className="bg-[#FCE8E6] border border-[#F5C2C0] px-4 py-2.5 text-xs text-[#C5221F] flex items-start gap-2 font-medium"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>
+            {isAr
+              ? 'تنبيه المدخلات المالية: CAPEX يجب أن يكون ≥ 0، ومعدل الخصم بين 0% و100%، والعمر التشغيلي بين 1 و60 سنة.'
+              : 'Economic Validation Error: CAPEX >= 0, Discount Rate within [0%, 100%], and Project Horizon within [1, 60] years.'}
+          </span>
+        </div>
+      )}
 
       {/* Inputs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -1114,7 +1481,11 @@ export const NpvPaybackCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
             step="any"
             value={capex}
             onChange={(e) => setCapex(Number(e.target.value))}
-            className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:outline-none focus:border-[#122D4A]"
+            className={`w-full px-2.5 py-1.5 text-sm font-mono-num font-bold border focus:outline-none ${
+              capex < 0
+                ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
+            }`}
           />
         </label>
 
@@ -1142,7 +1513,11 @@ export const NpvPaybackCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
             step={0.5}
             value={discountRatePct}
             onChange={(e) => setDiscountRatePct(Number(e.target.value))}
-            className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:outline-none focus:border-[#122D4A]"
+            className={`w-full px-2.5 py-1.5 text-sm font-mono-num font-bold border focus:outline-none ${
+              discountRatePct < 0 || discountRatePct > 100
+                ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
+            }`}
           />
         </label>
 
@@ -1153,11 +1528,15 @@ export const NpvPaybackCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
           <input
             type="number"
             min={1}
-            max={50}
+            max={60}
             step={1}
             value={years}
             onChange={(e) => setYears(Number(e.target.value))}
-            className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:outline-none focus:border-[#122D4A]"
+            className={`w-full px-2.5 py-1.5 text-sm font-mono-num font-bold border focus:outline-none ${
+              years <= 0 || years > 60
+                ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
+            }`}
           />
         </label>
       </div>
@@ -1359,6 +1738,28 @@ export const CALCULATOR_ROUTE_META: Record<
     shortRoutePath: '/departments/industrial-engineering/calculators/npv',
     templateId: 'eng-econ-npv-irr',
   },
+  sustainable: {
+    subCode: '2.5',
+    axisTitleAr: 'الهندسة الصناعية المستدامة (Sustainable IE)',
+    axisTitleEn: 'Sustainable Industrial Engineering (Sustainable IE)',
+    subTitleAr: '2.5 كفاءة الطاقة الصناعية وتحليل دورة الحياة المبسطة (LCA)',
+    subTitleEn: '2.5 Process Energy Efficiency & Simplified LCA Studio',
+    routePath:
+      '/departments/industrial-engineering/sustainable-ie',
+    shortRoutePath: '/departments/industrial-engineering/calculators/sustainable-ie',
+    templateId: 'sustainable-ie-lca',
+  },
+  spc: {
+    subCode: '4.1',
+    axisTitleAr: 'المحور 04: هندسة الجودة والاعتمادية',
+    axisTitleEn: 'Axis 04: Quality & Reliability Engineering',
+    subTitleAr: '4.1 ضبط الجودة الإحصائي — حاسبة قدرة العملية (SPC / Cpk)',
+    subTitleEn: '4.1 Statistical Quality Control — Process Capability (SPC / Cpk)',
+    routePath:
+      '/departments/industrial-engineering/quality-reliability/spc-calculator',
+    shortRoutePath: '/departments/industrial-engineering/calculators/spc',
+    templateId: 'reliability-mtbf-pm',
+  },
 };
 
 export const IndustrialCalculators: React.FC<IndustrialCalculatorsProps> = ({
@@ -1394,6 +1795,8 @@ export const IndustrialCalculators: React.FC<IndustrialCalculatorsProps> = ({
   const showOee = activeTab === 'all' || activeTab === 'oee';
   const showMtbf = activeTab === 'all' || activeTab === 'mtbf';
   const showNpv = activeTab === 'all' || activeTab === 'npv';
+  const showSustainable = activeTab === 'all' || activeTab === 'sustainable';
+  const showSpc = activeTab === 'all' || activeTab === 'spc';
 
   const activeMeta =
     activeTab !== 'all' ? CALCULATOR_ROUTE_META[activeTab] : null;
@@ -1478,7 +1881,7 @@ export const IndustrialCalculators: React.FC<IndustrialCalculatorsProps> = ({
             [
               {
                 id: 'all',
-                label: isAr ? 'جميع الحاسبات (4)' : 'All Calculators (4)',
+                label: isAr ? 'جميع الحاسبات (6)' : 'All Calculators (6)',
               },
               {
                 id: 'eoq',
@@ -1493,6 +1896,12 @@ export const IndustrialCalculators: React.FC<IndustrialCalculatorsProps> = ({
                   : '2.1 OEE Calculator',
               },
               {
+                id: 'spc',
+                label: isAr
+                  ? '4.1 قدرة العملية SPC'
+                  : '4.1 SPC Capability',
+              },
+              {
                 id: 'mtbf',
                 label: isAr
                   ? '4.2 الاعتمادية MTBF / MTTR'
@@ -1503,6 +1912,12 @@ export const IndustrialCalculators: React.FC<IndustrialCalculatorsProps> = ({
                 label: isAr
                   ? '6.1 الجدوى NPV والاسترداد'
                   : '6.1 NPV & Payback',
+              },
+              {
+                id: 'sustainable',
+                label: isAr
+                  ? '2.5 الهندسة المستدامة (LCA)'
+                  : '2.5 Sustainable IE & LCA',
               },
             ] as const
           ).map((tab) => {
@@ -1563,6 +1978,16 @@ export const IndustrialCalculators: React.FC<IndustrialCalculatorsProps> = ({
             <span>{isAr ? 'مسار NPV' : 'NPV Route'}</span>
             <ExternalLink className="w-3 h-3" />
           </Link>
+          <span aria-hidden="true" className="text-[#CBD5E1]">
+            ·
+          </span>
+          <Link
+            to={localizedPath(CALCULATOR_ROUTE_META.sustainable.shortRoutePath)}
+            className="inline-flex items-center gap-1 font-semibold text-[#137333] hover:underline whitespace-nowrap"
+          >
+            <span>{isAr ? 'الهندسة المستدامة LCA' : 'Sustainable LCA'}</span>
+            <ExternalLink className="w-3 h-3" />
+          </Link>
         </div>
       </div>
 
@@ -1570,8 +1995,10 @@ export const IndustrialCalculators: React.FC<IndustrialCalculatorsProps> = ({
       <div className="space-y-6">
         {showEoq && <EoqCalculatorPanel isAr={isAr} />}
         {showOee && <OeeCalculatorPanel isAr={isAr} />}
+        {showSpc && <SpcCapabilityCalculator />}
         {showMtbf && <ReliabilityCalculatorPanel isAr={isAr} />}
         {showNpv && <NpvPaybackCalculatorPanel isAr={isAr} />}
+        {showSustainable && <SustainableIECalculator />}
       </div>
     </section>
   );

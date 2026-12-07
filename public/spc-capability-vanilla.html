@@ -1,0 +1,1020 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مُحْكَمْوِير | حاسبة قدرة العملية الإحصائية (SPC - Process Capability)</title>
+  <meta
+    name="description"
+    content="حاسبة قدرة العملية الإحصائية (SPC) لحساب مؤشرات Cp و Cpu و Cpl و Cpk مع حساب تلقائي للمتوسط والانحراف المعياري وتفسير هندسي فوري."
+  />
+
+  <style>
+    /* =====================================================================
+       المتغيرات اللونية والتنسيق المعماري (60-30-10)
+       ===================================================================== */
+    :root {
+      --bg-canvas: #faf9f6;
+      --bg-surface: #ffffff;
+      --bg-muted: #f4f2ec;
+      --border-hairline: #e3e0d8;
+      --text-primary: #122d4a;
+      --text-secondary: #4a5e73;
+      --text-muted: #5a6b7c;
+      --accent-navy: #122d4a;
+      --accent-navy-hover: #0d2136;
+      --accent-gold: #9e7823;
+      --input-bg: #eef4fb;
+      --input-border: #d3e0ee;
+      --input-text: #0b5394;
+
+      /* ألوان التفسير الهندسي الثلاثي (أخضر، أصفر، أحمر) */
+      --status-green-bg: #e6f4ea;
+      --status-green-border: #9cd4ac;
+      --status-green-text: #137333;
+
+      --status-yellow-bg: #fef7e0;
+      --status-yellow-border: #e6c770;
+      --status-yellow-text: #9a5b00;
+
+      --status-red-bg: #fce8e6;
+      --status-red-border: #f2b8b5;
+      --status-red-text: #c5221f;
+
+      --font-sans: "IBM Plex Sans Arabic", "Cairo", "Segoe UI", Tahoma, Arial, sans-serif;
+      --font-mono: "IBM Plex Mono", "Consolas", "Courier New", monospace;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* =====================================================================
+       الشريط العلوي (Top Bar)
+       ===================================================================== */
+    .topbar {
+      background-color: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 0.9rem 1.5rem;
+    }
+
+    .topbar-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 2rem;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      text-decoration: none;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .topnav-links {
+      display: flex;
+      align-items: center;
+      gap: 1.5rem;
+      flex-wrap: wrap;
+    }
+
+    .topnav-links a {
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      text-decoration: none;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .topnav-links a:hover {
+      color: var(--text-primary);
+      text-decoration: underline;
+      text-underline-offset: 4px;
+    }
+
+    /* =====================================================================
+       الحاوية الرئيسية والعنوان
+       ===================================================================== */
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 2rem 1.5rem 3.5rem;
+    }
+
+    .hero {
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 1.25rem;
+    }
+
+    .hero-copy {
+      max-width: 65ch;
+    }
+
+    .kicker {
+      margin: 0 0 0.35rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--accent-gold);
+    }
+
+    h1 {
+      margin: 0 0 0.55rem;
+      font-size: clamp(1.6rem, 3vw, 2.2rem);
+      font-weight: 700;
+      line-height: 1.25;
+      text-wrap: balance;
+    }
+
+    .subtitle {
+      margin: 0;
+      font-size: 0.96rem;
+      color: var(--text-secondary);
+    }
+
+    /* =====================================================================
+       الأزرار وحقول الإدخال
+       ===================================================================== */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      min-height: 40px;
+      padding: 0.5rem 1.05rem;
+      font-family: inherit;
+      font-size: 0.84rem;
+      font-weight: 600;
+      border: 1px solid var(--border-hairline);
+      background-color: var(--bg-surface);
+      color: var(--text-primary);
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background-color 150ms ease, border-color 150ms ease;
+    }
+
+    .btn:hover {
+      border-color: var(--accent-navy);
+    }
+
+    .btn-primary {
+      background-color: var(--accent-navy);
+      border-color: var(--accent-navy);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background-color: var(--accent-navy-hover);
+    }
+
+    .btn-sm {
+      min-height: 34px;
+      padding: 0.35rem 0.75rem;
+      font-size: 0.78rem;
+    }
+
+    .btn:focus-visible,
+    input:focus-visible,
+    textarea:focus-visible {
+      outline: 2px solid var(--accent-navy);
+      outline-offset: 2px;
+    }
+
+    /* =====================================================================
+       البطاقات والشبكات
+       ===================================================================== */
+    .card {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      padding: 1.5rem;
+      margin-top: 1.5rem;
+    }
+
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid var(--border-hairline);
+      margin-bottom: 1.25rem;
+    }
+
+    .card-title {
+      margin: 0;
+      font-size: 1.125rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .card-desc {
+      margin: 0.2rem 0 0;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .inputs-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 1rem;
+    }
+
+    .field-box {
+      background-color: var(--bg-canvas);
+      border: 1px solid var(--border-hairline);
+      padding: 0.9rem;
+    }
+
+    .field-label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 0.4rem;
+    }
+
+    .field-hint {
+      display: block;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      margin-top: 0.35rem;
+    }
+
+    .input-num {
+      width: 100%;
+      min-height: 40px;
+      padding: 0.45rem 0.65rem;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.95rem;
+      font-weight: 700;
+      text-align: center;
+      direction: ltr;
+      background-color: var(--input-bg);
+      border: 1px solid var(--input-border);
+      color: var(--input-text);
+    }
+
+    .input-invalid {
+      background-color: var(--status-red-bg) !important;
+      border-color: var(--status-red-text) !important;
+      color: var(--status-red-text) !important;
+    }
+
+    .dataset-box {
+      margin-top: 1.25rem;
+      background-color: var(--bg-canvas);
+      border: 1px solid var(--border-hairline);
+      padding: 1rem;
+    }
+
+    .dataset-textarea {
+      width: 100%;
+      min-height: 74px;
+      padding: 0.65rem 0.8rem;
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      direction: ltr;
+      text-align: left;
+      background-color: var(--bg-surface);
+      border: 1px solid var(--input-border);
+      color: var(--text-primary);
+      resize: vertical;
+    }
+
+    .dataset-meta {
+      margin-top: 0.65rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+    }
+
+    /* =====================================================================
+       شريط التفسير الهندسي والنتائج
+       ===================================================================== */
+    .interpretation-banner {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.75rem;
+      padding: 1rem 1.2rem;
+      border: 1px solid var(--border-hairline);
+      font-size: 0.92rem;
+      font-weight: 700;
+      margin-top: 1.25rem;
+    }
+
+    .status-green {
+      background-color: var(--status-green-bg);
+      border-color: var(--status-green-border);
+      color: var(--status-green-text);
+    }
+
+    .status-yellow {
+      background-color: var(--status-yellow-bg);
+      border-color: var(--status-yellow-border);
+      color: var(--status-yellow-text);
+    }
+
+    .status-red {
+      background-color: var(--status-red-bg);
+      border-color: var(--status-red-border);
+      color: var(--status-red-text);
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 1rem;
+      margin-top: 1.25rem;
+    }
+
+    .kpi-card {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      padding: 1.15rem;
+    }
+
+    .kpi-label {
+      margin: 0 0 0.3rem;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .kpi-value {
+      margin: 0;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 1.65rem;
+      font-weight: 700;
+      direction: ltr;
+      unicode-bidi: isolate;
+      color: var(--text-primary);
+    }
+
+    .kpi-sub {
+      margin: 0.35rem 0 0;
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+    }
+
+    /* =====================================================================
+       بطاقة الرسم البياني والتوزيع الطبيعي (SVG)
+       ===================================================================== */
+    .chart-wrap {
+      width: 100%;
+      overflow-x: auto;
+      border: 1px solid var(--border-hairline);
+      background-color: #fcfcfa;
+      padding: 1rem;
+      margin-top: 1.25rem;
+    }
+
+    /* =====================================================================
+       قسم المعادلات الرياضية المستخدمة للشفافية
+       ===================================================================== */
+    .formulas-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 0.9rem;
+    }
+
+    .formula-card {
+      background-color: var(--bg-muted);
+      border: 1px solid var(--border-hairline);
+      padding: 0.95rem 1rem;
+    }
+
+    .formula-title {
+      margin: 0 0 0.35rem;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .formula-expr {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--input-text);
+      direction: ltr;
+      text-align: left;
+    }
+
+    .formula-note {
+      margin: 0.35rem 0 0;
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+    }
+
+    @media (max-width: 768px) {
+      .container {
+        padding: 1.25rem 1rem 2.5rem;
+      }
+
+      .card {
+        padding: 1rem;
+      }
+
+      .btn {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- الشريط العلوي -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="./" class="brand">مُحْكَمْوِير · الهندسة الصناعية</a>
+      <nav class="topnav-links" aria-label="روابط التنقل">
+        <a href="./#/ar/departments/industrial-engineering">قسم الهندسة الصناعية</a>
+        <a href="./#/ar/departments/industrial-engineering/calculators/spc">النسخة المتكاملة بالموقع</a>
+        <a href="./#/ar/departments/industrial-engineering/calculators/oee">حاسبة OEE</a>
+        <a href="./#/ar/methodology">المنهجية والمعايير</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- رأس الأداة -->
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="kicker">المحور 04: هندسة الجودة وضبط العمليات الإحصائي (SPC) · Vanilla JS</p>
+        <h1>حاسبة قدرة العملية الإحصائية (SPC - Process Capability)</h1>
+        <p class="subtitle">
+          احسب مؤشرات قدرة العملية <strong>Cp</strong> و <strong>Cpu</strong> و <strong>Cpl</strong> و <strong>Cpk</strong> بدقة، إما بإدخال المتوسط والانحراف المعياري مباشرة أو بتحليل عينة قياسات رقمية تلقائياً.
+        </p>
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 0.6rem;">
+        <button type="button" id="presetCapableBtn" class="btn btn-sm">مثال عملية قادرة (Cpk ≥ 1.33)</button>
+        <button type="button" id="presetMarginalBtn" class="btn btn-sm">مثال هامشي (1.00–1.33)</button>
+        <button type="button" id="presetIncapableBtn" class="btn btn-sm">مثال غير قادرة (Cpk &lt; 1.00)</button>
+        <button type="button" id="exportSpcPdfBtn" class="btn btn-sm btn-primary">تصدير تقرير التدقيق (PDF)</button>
+      </div>
+    </section>
+
+    <!-- بطاقة المدخلات ومجموعة البيانات التلقائية -->
+    <section class="card" aria-labelledby="spcInputsHeading">
+      <div class="card-header">
+        <div>
+          <h2 id="spcInputsHeading" class="card-title">1. حدود المواصفة ومعاملات العملية الإحصائية</h2>
+          <p class="card-desc">
+            أدخل القيم مباشرة، أو أدخل سلسلة قراءات العينة بالأسفل لحساب المتوسط (X̄) والانحراف المعياري (σ) تلقائياً.
+          </p>
+        </div>
+        <button type="button" id="resetDefaultBtn" class="btn btn-sm">استعادة القيم الافتراضية</button>
+      </div>
+
+      <div class="inputs-grid">
+        <div class="field-box">
+          <label for="uslInput" class="field-label">الحد الأعلى للمواصفة (USL)</label>
+          <input type="number" step="any" id="uslInput" class="input-num" value="52" />
+          <span class="field-hint">Upper Specification Limit (يجب أن يكون &gt; LSL)</span>
+        </div>
+
+        <div class="field-box">
+          <label for="lslInput" class="field-label">الحد الأدنى للمواصفة (LSL)</label>
+          <input type="number" step="any" id="lslInput" class="input-num" value="48" />
+          <span class="field-hint">Lower Specification Limit</span>
+        </div>
+
+        <div class="field-box">
+          <label for="meanInput" class="field-label">متوسط العملية (Mean / X̄)</label>
+          <input type="number" step="any" id="meanInput" class="input-num" value="50.15" />
+          <span class="field-hint">المتوسط الفعلي لمخرجات العملية</span>
+        </div>
+
+        <div class="field-box">
+          <label for="sigmaInput" class="field-label">الانحراف المعياري (Standard Deviation / σ)</label>
+          <input type="number" step="any" min="0.0001" id="sigmaInput" class="input-num" value="0.45" />
+          <span class="field-hint">تشتت العملية (يجب أن يكون &gt; 0)</span>
+        </div>
+      </div>
+
+      <!-- قسم الإدخال التلقائي من مجموعة بيانات مفصولة بفواصل -->
+      <div class="dataset-box">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.5rem; margin-bottom:0.5rem;">
+          <label for="datasetInput" class="field-label" style="margin:0;">
+            حساب تلقائي من مجموعة بيانات رقمية (قراءات مفصولة بفواصل)
+          </label>
+          <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+            <button type="button" id="loadSampleDataBtn" class="btn btn-sm btn-primary">تحميل عينة قياسات تجريبية</button>
+            <button type="button" id="clearDatasetBtn" class="btn btn-sm">مسح العينة (إدخال يدوي)</button>
+          </div>
+        </div>
+        <textarea
+          id="datasetInput"
+          class="dataset-textarea"
+          placeholder="مثال: 50.1, 49.9, 50.3, 50.0, 49.8, 50.2, 50.1, 49.9"
+        ></textarea>
+        <div class="dataset-meta">
+          <span id="datasetStatsLabel">أدخل قيمتين رقميتين على الأقل مفصولتين بفواصل (,) ليتم حساب X̄ و σ تلقائياً.</span>
+          <span style="font-family:var(--font-mono); direction:ltr;">s = √[ Σ(xᵢ − x̄)² / (n − 1) ]</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- بطاقة المخرجات والتفسير الهندسي -->
+    <section class="card" aria-labelledby="spcResultsHeading">
+      <div class="card-header" style="margin-bottom:0.5rem;">
+        <div>
+          <h2 id="spcResultsHeading" class="card-title">2. نتائج مؤشرات قدرة العملية والتفسير الإحصائي</h2>
+          <p class="card-desc">يتم تقييم قدرة العملية الفعلي بناءً على الحد الأدنى لمؤشري الانحراف (Cpk = Min(Cpu, Cpl)).</p>
+        </div>
+      </div>
+
+      <!-- رسالة التفسير الهندسي (خضراء / صفراء / حمراء) -->
+      <div id="interpretationBanner" class="interpretation-banner status-green" role="status" aria-live="polite">
+        <span id="interpretationIcon" aria-hidden="true">✓</span>
+        <span id="interpretationText">العملية قادرة ومقبولة إحصائياً</span>
+      </div>
+
+      <!-- بطاقات النتائج الأربع -->
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <p class="kpi-label">قدرة العملية المحتملة (Cp)</p>
+          <p id="outCp" class="kpi-value">—</p>
+          <p class="kpi-sub">تقيس ملاءمة انتشار العملية (6σ) مع عرض المواصفة</p>
+        </div>
+
+        <div class="kpi-card">
+          <p class="kpi-label">القدرة تجاه الحد الأعلى (Cpu)</p>
+          <p id="outCpu" class="kpi-value">—</p>
+          <p class="kpi-sub">بُعد المتوسط عن الحد الأعلى USL مقسوماً على 3σ</p>
+        </div>
+
+        <div class="kpi-card">
+          <p class="kpi-label">القدرة تجاه الحد الأدنى (Cpl)</p>
+          <p id="outCpl" class="kpi-value">—</p>
+          <p class="kpi-sub">بُعد المتوسط عن الحد الأدنى LSL مقسوماً على 3σ</p>
+        </div>
+
+        <div class="kpi-card" id="cpkCard">
+          <p class="kpi-label">مؤشر القدرة الفعلي (Cpk)</p>
+          <p id="outCpk" class="kpi-value">—</p>
+          <p id="outCpkNote" class="kpi-sub">Min(Cpu, Cpl)</p>
+        </div>
+      </div>
+
+      <!-- رسم بياني SVG للتوزيع الطبيعي وحدود المواصفة -->
+      <div id="spcChartWrap" class="chart-wrap"></div>
+    </section>
+
+    <!-- المعادلات الرياضية المستخدمة للشفافية -->
+    <section class="card" aria-labelledby="formulasHeading">
+      <div class="card-header">
+        <div>
+          <h2 id="formulasHeading" class="card-title">3. الشفافية المنهجية: المعادلات الرياضية ومعايير القبول</h2>
+          <p class="card-desc">مطابقة لمرجع Montgomery — Introduction to Statistical Quality Control ومعيار ISO 22514.</p>
+        </div>
+      </div>
+
+      <div class="formulas-grid">
+        <div class="formula-card">
+          <p class="formula-title">مؤشر القدرة المحتملة (Cp)</p>
+          <code class="formula-expr">Cp = (USL - LSL) / (6 * σ)</code>
+          <p class="formula-note">يقيس اتساع مجال التسامح مقارنة بانتشار العملية الطبيعي (6σ) دون النظر للتمركز.</p>
+        </div>
+
+        <div class="formula-card">
+          <p class="formula-title">القدرة العلوية (Cpu)</p>
+          <code class="formula-expr">Cpu = (USL - Mean) / (3 * σ)</code>
+          <p class="formula-note">يقيس هامش الأمان بين متوسط العملية الحالي والحد الأعلى للمواصفة.</p>
+        </div>
+
+        <div class="formula-card">
+          <p class="formula-title">القدرة السفلية (Cpl)</p>
+          <code class="formula-expr">Cpl = (Mean - LSL) / (3 * σ)</code>
+          <p class="formula-note">يقيس هامش الأمان بين متوسط العملية الحالي والحد الأدنى للمواصفة.</p>
+        </div>
+
+        <div class="formula-card">
+          <p class="formula-title">مؤشر القدرة الفعلي (Cpk)</p>
+          <code class="formula-expr">Cpk = Min(Cpu, Cpl)</code>
+          <p class="formula-note">المعيار الحاسم: Cpk ≥ 1.33 مقبول، 1.00–1.33 هامشي، و&lt; 1.00 غير قادر.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* =====================================================================
+         1. مراجع عناصر واجهة المستخدم
+         ===================================================================== */
+      var uslEl = document.getElementById('uslInput');
+      var lslEl = document.getElementById('lslInput');
+      var meanEl = document.getElementById('meanInput');
+      var sigmaEl = document.getElementById('sigmaInput');
+      var datasetEl = document.getElementById('datasetInput');
+      var datasetStatsEl = document.getElementById('datasetStatsLabel');
+
+      var bannerEl = document.getElementById('interpretationBanner');
+      var bannerIconEl = document.getElementById('interpretationIcon');
+      var bannerTextEl = document.getElementById('interpretationText');
+
+      var outCpEl = document.getElementById('outCp');
+      var outCpuEl = document.getElementById('outCpu');
+      var outCplEl = document.getElementById('outCpl');
+      var outCpkEl = document.getElementById('outCpk');
+      var outCpkNoteEl = document.getElementById('outCpkNote');
+      var chartWrapEl = document.getElementById('spcChartWrap');
+
+      /* =====================================================================
+         2. دوال التحقق الرقمي وحساب إحصاءات العينة
+         ===================================================================== */
+
+      /**
+       * قراءة قيمة رقمية صالحة ومحدودة ومنع NaN و Infinity
+       */
+      function parseFinite(rawValue) {
+        var trimmed = String(rawValue === null || rawValue === undefined ? '' : rawValue).trim();
+        if (trimmed === '') return null;
+        var num = Number(trimmed);
+        return Number.isFinite(num) && !Number.isNaN(num) ? num : null;
+      }
+
+      /**
+       * تحليل سلسلة القيم المفصولة بفواصل وحساب المتوسط X̄ والانحراف المعياري للعينة σ
+       */
+      function computeDatasetStats(rawText) {
+        var trimmed = rawText.trim();
+        if (!trimmed) {
+          return { active: false };
+        }
+
+        // دعم الفاصلة الإنجليزية والعربية والفاصلة المنقوطة والمسافات
+        var tokens = trimmed
+          .split(/[,،;\n]+/)
+          .map(function (t) {
+            return t.trim();
+          })
+          .filter(function (t) {
+            return t.length > 0;
+          });
+
+        if (tokens.length === 0) {
+          return { active: false };
+        }
+
+        var values = [];
+        for (var i = 0; i < tokens.length; i++) {
+          var v = parseFinite(tokens[i]);
+          if (v === null) {
+            return {
+              active: true,
+              error: 'تحتوي مجموعة البيانات على قيمة غير رقمية: "' + tokens[i] + '"'
+            };
+          }
+          values.push(v);
+        }
+
+        if (values.length < 2) {
+          return {
+            active: true,
+            error: 'يرجى إدخال قيمتين رقميتين على الأقل لحساب الانحراف المعياري للعينة (n ≥ 2).'
+          };
+        }
+
+        var n = values.length;
+        var sum = values.reduce(function (acc, val) {
+          return acc + val;
+        }, 0);
+        var mean = sum / n;
+
+        // الانحراف المعياري للعينة (معامل بيسل n - 1)
+        var sumSqDiff = values.reduce(function (acc, val) {
+          var d = val - mean;
+          return acc + d * d;
+        }, 0);
+        var sigma = Math.sqrt(sumSqDiff / (n - 1));
+
+        return {
+          active: true,
+          error: null,
+          n: n,
+          mean: mean,
+          sigma: sigma
+        };
+      }
+
+      /* =====================================================================
+         3. حساب مؤشرات Cp, Cpu, Cpl, Cpk وتحديث الواجهة
+         ===================================================================== */
+      function recalculateSpc() {
+        // أولاً: فحص مجموعة البيانات المفصولة بفواصل إذا كانت غير فارغة
+        var ds = computeDatasetStats(datasetEl.value);
+        if (ds.active) {
+          if (ds.error) {
+            datasetStatsEl.textContent = ds.error;
+            datasetStatsEl.style.color = 'var(--status-red-text)';
+            datasetEl.classList.add('input-invalid');
+          } else {
+            datasetEl.classList.remove('input-invalid');
+            meanEl.value = ds.mean.toFixed(4);
+            sigmaEl.value = ds.sigma.toFixed(4);
+            datasetStatsEl.style.color = 'var(--status-green-text)';
+            datasetStatsEl.textContent =
+              'تم الحساب تلقائياً من ' +
+              ds.n +
+              ' قراءات: المتوسط X̄ = ' +
+              ds.mean.toFixed(4) +
+              ' | الانحراف المعياري σ = ' +
+              ds.sigma.toFixed(4);
+          }
+        } else {
+          datasetEl.classList.remove('input-invalid');
+          datasetStatsEl.style.color = 'var(--text-secondary)';
+          datasetStatsEl.textContent =
+            'أدخل قيمتين رقميتين على الأقل مفصولتين بفواصل (,) ليتم حساب X̄ و σ تلقائياً.';
+        }
+
+        // قراءة المدخلات الأربعة والتحقق منها
+        var usl = parseFinite(uslEl.value);
+        var lsl = parseFinite(lslEl.value);
+        var mean = parseFinite(meanEl.value);
+        var sigma = parseFinite(sigmaEl.value);
+
+        var badUsl = usl === null || (lsl !== null && usl <= lsl);
+        var badLsl = lsl === null || (usl !== null && usl <= lsl);
+        var badMean = mean === null;
+        var badSigma = sigma === null || sigma <= 0;
+
+        uslEl.classList.toggle('input-invalid', badUsl);
+        lslEl.classList.toggle('input-invalid', badLsl);
+        meanEl.classList.toggle('input-invalid', badMean);
+        sigmaEl.classList.toggle('input-invalid', badSigma);
+
+        if (badUsl || badLsl || badMean || badSigma || (ds.active && ds.error)) {
+          var errorMsg = 'تنبيه: يرجى التأكد من إدخال قيم رقمية صحيحة';
+          if (usl !== null && lsl !== null && usl <= lsl) {
+            errorMsg = 'تنبيه هندسي: يجب أن يكون الحد الأعلى للمواصفة (USL) أكبر من الحد الأدنى (LSL).';
+          } else if (sigma !== null && sigma <= 0) {
+            errorMsg = 'تنبيه هندسي: يجب أن يكون الانحراف المعياري (σ) أكبر من الصفر (> 0).';
+          } else if (ds.active && ds.error) {
+            errorMsg = ds.error;
+          }
+
+          bannerEl.className = 'interpretation-banner status-red';
+          bannerIconEl.textContent = '✕';
+          bannerTextEl.textContent = errorMsg;
+
+          outCpEl.textContent = '—';
+          outCpuEl.textContent = '—';
+          outCplEl.textContent = '—';
+          outCpkEl.textContent = '—';
+          outCpkEl.style.color = 'var(--status-red-text)';
+          outCpkNoteEl.textContent = 'بانتظار مدخلات صحيحة';
+          chartWrapEl.innerHTML = '';
+          return;
+        }
+
+        // المعادلات الهندسية الدقيقة (100% مطابقة لطلب المستخدم)
+        var cp = (usl - lsl) / (6 * sigma);
+        var cpu = (usl - mean) / (3 * sigma);
+        var cpl = (mean - lsl) / (3 * sigma);
+        var cpk = Math.min(cpu, cpl);
+
+        if (!Number.isFinite(cp) || !Number.isFinite(cpu) || !Number.isFinite(cpl) || !Number.isFinite(cpk)) {
+          bannerEl.className = 'interpretation-banner status-red';
+          bannerIconEl.textContent = '✕';
+          bannerTextEl.textContent = 'تنبيه: يرجى التأكد من إدخال قيم رقمية صحيحة';
+          return;
+        }
+
+        outCpEl.textContent = cp.toFixed(3);
+        outCpuEl.textContent = cpu.toFixed(3);
+        outCplEl.textContent = cpl.toFixed(3);
+        outCpkEl.textContent = cpk.toFixed(3);
+        outCpkNoteEl.textContent = cpu <= cpl ? 'مقيد بالحد الأعلى (Cpu)' : 'مقيد بالحد الأدنى (Cpl)';
+
+        // منطق التفسير الإحصائي المطلوب
+        if (cpk >= 1.33) {
+          bannerEl.className = 'interpretation-banner status-green';
+          bannerIconEl.textContent = '✓';
+          bannerTextEl.textContent = 'العملية قادرة ومقبولة إحصائياً (Cpk = ' + cpk.toFixed(3) + ' ≥ 1.33)';
+          outCpkEl.style.color = 'var(--status-green-text)';
+        } else if (cpk >= 1.0) {
+          bannerEl.className = 'interpretation-banner status-yellow';
+          bannerIconEl.textContent = '!';
+          bannerTextEl.textContent =
+            'العملية قادرة بشكل هامشي، تتطلب مراقبة (1.00 ≤ Cpk = ' + cpk.toFixed(3) + ' < 1.33)';
+          outCpkEl.style.color = 'var(--status-yellow-text)';
+        } else {
+          bannerEl.className = 'interpretation-banner status-red';
+          bannerIconEl.textContent = '✕';
+          bannerTextEl.textContent =
+            'العملية غير قادرة، توجد نسبة إنتاج معيب متوقعة، يجب اتخاذ إجراء تصحيحي (Cpk = ' +
+            cpk.toFixed(3) +
+            ' < 1.00)';
+          outCpkEl.style.color = 'var(--status-red-text)';
+        }
+
+        renderNormalCapabilityChart(usl, lsl, mean, sigma, cpk);
+      }
+
+      /* =====================================================================
+         4. رسم منحنى التوزيع الطبيعي وحدود المواصفة بـ SVG نقي
+         ===================================================================== */
+      function renderNormalCapabilityChart(usl, lsl, mean, sigma, cpk) {
+        var minX = Math.min(lsl, mean - 3.6 * sigma) - 0.5 * sigma;
+        var maxX = Math.max(usl, mean + 3.6 * sigma) + 0.5 * sigma;
+        var span = Math.max(1e-6, maxX - minX);
+
+        var width = 760;
+        var height = 220;
+        var padL = 36;
+        var padR = 36;
+        var padT = 28;
+        var padB = 42;
+        var plotW = width - padL - padR;
+        var plotH = height - padT - padB;
+        var baseY = padT + plotH;
+
+        function xToPx(xVal) {
+          return padL + ((xVal - minX) / span) * plotW;
+        }
+
+        // حساب نقاط منحنى غاوس الطبيعي
+        var steps = 90;
+        var pathD = '';
+        var areaD = '';
+        var peakDensity = 1 / (sigma * Math.sqrt(2 * Math.PI));
+
+        for (var i = 0; i <= steps; i++) {
+          var x = minX + (span * i) / steps;
+          var z = (x - mean) / sigma;
+          var density = (1 / (sigma * Math.sqrt(2 * Math.PI))) * Math.exp(-0.5 * z * z);
+          var px = xToPx(x);
+          var py = baseY - (density / peakDensity) * (plotH - 10);
+
+          if (i === 0) {
+            pathD = 'M ' + px.toFixed(1) + ' ' + py.toFixed(1);
+            areaD = 'M ' + px.toFixed(1) + ' ' + baseY + ' L ' + px.toFixed(1) + ' ' + py.toFixed(1);
+          } else {
+            pathD += ' L ' + px.toFixed(1) + ' ' + py.toFixed(1);
+            areaD += ' L ' + px.toFixed(1) + ' ' + py.toFixed(1);
+          }
+        }
+        areaD += ' L ' + xToPx(maxX).toFixed(1) + ' ' + baseY + ' Z';
+
+        var lslX = xToPx(lsl);
+        var uslX = xToPx(usl);
+        var meanX = xToPx(mean);
+        var curveColor = cpk >= 1.33 ? '#137333' : cpk >= 1.0 ? '#9a5b00' : '#c5221f';
+        var fillColor = cpk >= 1.33 ? 'rgba(19,115,51,0.12)' : cpk >= 1.0 ? 'rgba(154,91,0,0.14)' : 'rgba(197,34,31,0.12)';
+
+        chartWrapEl.innerHTML =
+          '<svg viewBox="0 0 ' +
+          width +
+          ' ' +
+          height +
+          '" width="100%" style="min-width:560px; display:block;" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="توزيع العملية مقارنة بحدود المواصفة">' +
+          '<line x1="' + padL + '" y1="' + baseY + '" x2="' + (width - padR) + '" y2="' + baseY + '" stroke="#cbd5e1" stroke-width="1.5" />' +
+          '<path d="' + areaD + '" fill="' + fillColor + '" />' +
+          '<path d="' + pathD + '" fill="none" stroke="' + curveColor + '" stroke-width="2.5" />' +
+          '<line x1="' + lslX.toFixed(1) + '" y1="' + padT + '" x2="' + lslX.toFixed(1) + '" y2="' + baseY + '" stroke="#c5221f" stroke-width="2" stroke-dasharray="5 4" />' +
+          '<text x="' + lslX.toFixed(1) + '" y="18" text-anchor="middle" font-size="11" font-family="monospace" font-weight="700" fill="#c5221f">LSL=' + lsl + '</text>' +
+          '<line x1="' + uslX.toFixed(1) + '" y1="' + padT + '" x2="' + uslX.toFixed(1) + '" y2="' + baseY + '" stroke="#c5221f" stroke-width="2" stroke-dasharray="5 4" />' +
+          '<text x="' + uslX.toFixed(1) + '" y="18" text-anchor="middle" font-size="11" font-family="monospace" font-weight="700" fill="#c5221f">USL=' + usl + '</text>' +
+          '<line x1="' + meanX.toFixed(1) + '" y1="' + padT + '" x2="' + meanX.toFixed(1) + '" y2="' + baseY + '" stroke="#122d4a" stroke-width="2" />' +
+          '<text x="' + meanX.toFixed(1) + '" y="' + (baseY + 20) + '" text-anchor="middle" font-size="11.5" font-family="monospace" font-weight="700" fill="#122d4a">X̄=' + mean.toFixed(3) + ' (σ=' + sigma.toFixed(3) + ')</text>' +
+          '</svg>';
+      }
+
+      /* =====================================================================
+         5. ربط الأحداث والأمثلة القياسية
+         ===================================================================== */
+      [uslEl, lslEl, meanEl, sigmaEl, datasetEl].forEach(function (el) {
+        el.addEventListener('input', recalculateSpc);
+      });
+
+      function applyPreset(usl, lsl, mean, sigma, datasetStr) {
+        datasetEl.value = datasetStr || '';
+        uslEl.value = String(usl);
+        lslEl.value = String(lsl);
+        meanEl.value = String(mean);
+        sigmaEl.value = String(sigma);
+        recalculateSpc();
+      }
+
+      document.getElementById('presetCapableBtn').addEventListener('click', function () {
+        applyPreset(52, 48, 50.15, 0.45, '');
+      });
+
+      document.getElementById('presetMarginalBtn').addEventListener('click', function () {
+        applyPreset(52, 48, 50.2, 0.5, '');
+      });
+
+      document.getElementById('presetIncapableBtn').addEventListener('click', function () {
+        applyPreset(52, 48, 50.9, 0.65, '');
+      });
+
+      document.getElementById('resetDefaultBtn').addEventListener('click', function () {
+        applyPreset(52, 48, 50.15, 0.45, '');
+      });
+
+      document.getElementById('loadSampleDataBtn').addEventListener('click', function () {
+        uslEl.value = '52';
+        lslEl.value = '48';
+        datasetEl.value = '50.1, 49.9, 50.2, 50.0, 49.8, 50.3, 50.1, 49.9, 50.0, 50.2';
+        recalculateSpc();
+      });
+
+      document.getElementById('clearDatasetBtn').addEventListener('click', function () {
+        datasetEl.value = '';
+        recalculateSpc();
+      });
+
+      document.getElementById('exportSpcPdfBtn').addEventListener('click', function () {
+        var ds = computeDatasetStats(datasetEl.value);
+        var usl = parseFinite(uslEl.value);
+        var lsl = parseFinite(lslEl.value);
+        var mean = parseFinite(meanEl.value);
+        var sigma = parseFinite(sigmaEl.value);
+
+        var isSpcValid =
+          usl !== null &&
+          lsl !== null &&
+          mean !== null &&
+          sigma !== null &&
+          usl > lsl &&
+          sigma > 0 &&
+          !(ds.active && ds.error);
+
+        var cp = isSpcValid ? (usl - lsl) / (6 * sigma) : null;
+        var cpu = isSpcValid ? (usl - mean) / (3 * sigma) : null;
+        var cpl = isSpcValid ? (mean - lsl) / (3 * sigma) : null;
+        var cpk = isSpcValid ? Math.min(cpu, cpl) : null;
+
+        window.MuhkamAuditReport.exportReport({
+          toolName: 'حاسبة قدرة العملية الإحصائية (SPC - Process Capability)',
+          fileName: 'spc-capability-audit',
+          isValid: isSpcValid && Number.isFinite(cpk),
+          mandatoryValues: [uslEl.value, lslEl.value, meanEl.value, sigmaEl.value],
+          inputs: [
+            { label: 'الحد الأعلى للمواصفة (USL)', value: uslEl.value },
+            { label: 'الحد الأدنى للمواصفة (LSL)', value: lslEl.value },
+            { label: 'متوسط العملية (Mean / X̄)', value: meanEl.value },
+            { label: 'الانحراف المعياري (σ)', value: sigmaEl.value },
+            { label: 'مصدر البيانات', value: ds.active && !ds.error ? 'عينة قياسات (' + ds.n + ' قراءة)' : 'إدخال يدوي مباشر' }
+          ],
+          equations: [
+            { name: 'مؤشر القدرة المحتملة (Cp)', formula: 'Cp = (USL - LSL) / (6 * σ)' },
+            { name: 'القدرة تجاه الحد الأعلى (Cpu)', formula: 'Cpu = (USL - Mean) / (3 * σ)' },
+            { name: 'القدرة تجاه الحد الأدنى (Cpl)', formula: 'Cpl = (Mean - LSL) / (3 * σ)' },
+            { name: 'مؤشر القدرة الفعلي (Cpk)', formula: 'Cpk = Min(Cpu, Cpl)' }
+          ],
+          results: isSpcValid
+            ? [
+                { label: 'القدرة المحتملة (Cp)', value: cp.toFixed(3) },
+                { label: 'القدرة العلوية (Cpu)', value: cpu.toFixed(3) },
+                { label: 'القدرة السفلية (Cpl)', value: cpl.toFixed(3) },
+                { label: 'مؤشر القدرة الفعلي (Cpk)', value: cpk.toFixed(3) }
+              ]
+            : [],
+          interpretation: bannerTextEl.textContent
+        });
+      });
+
+      // الحساب الأولي عند فتح الصفحة
+      recalculateSpc();
+    })();
+  </script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" defer></script>
+  <script src="./audit-report-exporter.js"></script>
+</body>
+</html>

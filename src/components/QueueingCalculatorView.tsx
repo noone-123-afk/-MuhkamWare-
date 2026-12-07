@@ -21,6 +21,11 @@ import {
 import { downloadQueueingWorkbook } from '../utils/queueingExcel';
 import { IE_EXCEL_TEMPLATES } from '../data/ieExtras';
 import { downloadIETemplateXlsx } from '../utils/ieTemplatesExcel';
+import {
+  MethodologyTransparencyButton,
+  VVCertificateStrip,
+} from './MethodologyTransparencyButton';
+import { AuditReportExportButton } from './AuditReportExportButton';
 
 type ActiveTab = 'mmc' | 'mm1' | 'reverse' | 'formulas';
 
@@ -135,6 +140,119 @@ export const QueueingCalculatorView: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <MethodologyTransparencyButton toolId="queueing" />
+          <AuditReportExportButton
+            variant="compact"
+            toolName={
+              activeTab === 'mm1'
+                ? isAr
+                  ? 'حاسبة صفوف الانتظار (M/M/1)'
+                  : 'Queueing Model (M/M/1)'
+                : activeTab === 'reverse'
+                ? isAr
+                  ? 'حاسبة الطاقة القصوى لصفوف الانتظار'
+                  : 'Reverse Queueing Capacity Finder'
+                : isAr
+                ? 'حاسبة جدولة الموظفين وصفوف الانتظار (M/M/c Erlang C)'
+                : 'M/M/c Erlang C Queueing & Staffing Calculator'
+            }
+            fileName="queueing-audit-report"
+            isValid={
+              activeTab === 'mm1'
+                ? mm1Result.valid && mm1Result.stable
+                : activeTab === 'reverse'
+                ? Number.isFinite(revAgents) &&
+                  revAgents >= 1 &&
+                  Number.isFinite(revServiceMin) &&
+                  revServiceMin > 0 &&
+                  Number.isFinite(revMaxWaitMin) &&
+                  revMaxWaitMin >= 0 &&
+                  Number.isFinite(maxArrivalPerMin)
+                : mmcResult.valid &&
+                  Number.isFinite(mmcInput.lambdaPerMin) &&
+                  mmcInput.lambdaPerMin > 0 &&
+                  Number.isFinite(mmcInput.serviceTimeMin) &&
+                  mmcInput.serviceTimeMin > 0
+            }
+            mandatoryValues={
+              activeTab === 'mm1'
+                ? [mm1Input.lambda, mm1Input.mu]
+                : activeTab === 'reverse'
+                ? [revAgents, revServiceMin, revMaxWaitMin]
+                : [
+                    mmcInput.lambdaPerMin,
+                    mmcInput.serviceTimeMin,
+                    mmcInput.targetSL,
+                    mmcInput.targetTimeMin,
+                    mmcInput.shrinkage,
+                  ]
+            }
+            inputs={
+              activeTab === 'mm1'
+                ? [
+                    { label: isAr ? 'معدل الوصول (λ/ساعة)' : 'Arrival Rate (λ/hr)', value: mm1Input.lambda },
+                    { label: isAr ? 'معدل الخدمة (μ/ساعة)' : 'Service Rate (μ/hr)', value: mm1Input.mu },
+                  ]
+                : activeTab === 'reverse'
+                ? [
+                    { label: isAr ? 'عدد الموظفين المتاح (c)' : 'Available Agents (c)', value: revAgents },
+                    { label: isAr ? 'متوسط الخدمة (دقيقة)' : 'Mean Service Time (min)', value: revServiceMin },
+                    { label: isAr ? 'أقصى انتظار مقبول (دقيقة)' : 'Max Wait Wq (min)', value: revMaxWaitMin },
+                  ]
+                : [
+                    { label: isAr ? 'معدل الوصول (λ/دقيقة)' : 'Arrival Rate (λ/min)', value: mmcInput.lambdaPerMin },
+                    { label: isAr ? 'متوسط الخدمة (دقيقة)' : 'Service Time (min)', value: mmcInput.serviceTimeMin },
+                    { label: isAr ? 'هدف مستوى الخدمة' : 'Target Service Level', value: `${(mmcInput.targetSL * 100).toFixed(1)}%` },
+                    { label: isAr ? 'الزمن المستهدف (ثانية)' : 'Target Wait (sec)', value: Math.round(mmcInput.targetTimeMin * 60) },
+                    { label: isAr ? 'معامل التغيب Shrinkage' : 'Shrinkage', value: `${(mmcInput.shrinkage * 100).toFixed(0)}%` },
+                  ]
+            }
+            equations={
+              activeTab === 'mm1'
+                ? [
+                    { name: 'Utilization (ρ)', formula: 'ρ = λ / μ (stable iff ρ < 1)' },
+                    { name: 'Expected Queue Wait (Wq)', formula: 'Wq = λ / [μ · (μ - λ)] , Lq = ρ² / (1 - ρ)' },
+                  ]
+                : [
+                    { name: 'Traffic Intensity (Erlang Load)', formula: 'a = λ · ServiceTime , ρ = a / c' },
+                    { name: 'Erlang C Delay Probability', formula: 'P(Wait > 0) = [(a^c / c!) / (1 - ρ)] · P₀' },
+                    { name: 'Service Level Target', formula: 'SL(t) = 1 - C(c, a) · exp(-(c·μ - λ)·t)' },
+                  ]
+            }
+            results={
+              activeTab === 'mm1'
+                ? [
+                    { label: isAr ? 'نسبة الإشغال (ρ)' : 'Utilization (ρ)', value: `${(mm1Result.rho * 100).toFixed(1)}%` },
+                    { label: isAr ? 'متوسط الانتظار (Wq)' : 'Mean Wait (Wq)', value: `${mm1Result.Wq_minutes.toFixed(2)} min` },
+                    { label: isAr ? 'طول الطابور (Lq)' : 'Queue Length (Lq)', value: mm1Result.Lq.toFixed(2) },
+                    { label: isAr ? 'الزمن الكلي (W)' : 'Total System Time (W)', value: `${mm1Result.W_minutes.toFixed(2)} min` },
+                  ]
+                : activeTab === 'reverse'
+                ? [
+                    { label: isAr ? 'أقصى وصول/دقيقة' : 'Max Arrival Rate / min', value: maxArrivalPerMin.toFixed(3) },
+                    { label: isAr ? 'أقصى وصول/ساعة' : 'Max Arrivals / hr', value: (maxArrivalPerMin * 60).toFixed(1) },
+                  ]
+                : [
+                    { label: isAr ? 'حمل Erlang (a)' : 'Erlang Load (a)', value: mmcResult.erlangLoadA.toFixed(2) },
+                    { label: isAr ? 'الحد الأدنى للاستقرار' : 'Min Stable Servers', value: mmcResult.minStableC },
+                    { label: isAr ? 'الموظفون المطلوبون (c*)' : 'Recommended Active c*', value: mmcResult.recommendedC ?? '—' },
+                    { label: isAr ? 'المجدول مع Shrinkage' : 'Rostered Staff', value: mmcResult.rosteredStaffWithShrinkage ?? '—' },
+                  ]
+            }
+            interpretation={
+              activeTab === 'mm1'
+                ? isAr
+                  ? `النظام مستقر بنسبة إشغال ${(mm1Result.rho * 100).toFixed(1)}% ومتوسط انتظار في الطابور ${mm1Result.Wq_minutes.toFixed(2)} دقيقة.`
+                  : `Single-server system is stable at ${(mm1Result.rho * 100).toFixed(1)}% utilization with mean queue wait Wq = ${mm1Result.Wq_minutes.toFixed(2)} min.`
+                : activeTab === 'reverse'
+                ? isAr
+                  ? `يستوعب ${revAgents} موظفاً حتى ${maxArrivalPerMin.toFixed(2)} عميل/دقيقة (${(maxArrivalPerMin * 60).toFixed(0)} عميل/ساعة) دون تجاوز انتظار ${revMaxWaitMin} دقيقة.`
+                  : `${revAgents} agents handle up to ${maxArrivalPerMin.toFixed(2)} arrivals/min (${(maxArrivalPerMin * 60).toFixed(0)}/hr) within ${revMaxWaitMin} min average wait.`
+                : isAr
+                ? `لتحقيق مستوى خدمة ${(mmcInput.targetSL * 100).toFixed(0)}% عند حمل ${mmcResult.erlangLoadA.toFixed(2)} Erlang، يلزم ${mmcResult.recommendedC ?? '—'} موظفاً نشطاً (وما يعادل ${mmcResult.rosteredStaffWithShrinkage ?? '—'} مجدولاً بعد التغيب).`
+                : `To meet ${(mmcInput.targetSL * 100).toFixed(0)}% SL under ${mmcResult.erlangLoadA.toFixed(2)} Erlang load, ${mmcResult.recommendedC ?? '—'} active agents (${mmcResult.rosteredStaffWithShrinkage ?? '—'} rostered) are required.`
+            }
+          />
           <button
             type="button"
             onClick={handleDownloadClinicModel}
@@ -172,6 +290,8 @@ export const QueueingCalculatorView: React.FC = () => {
           </button>
         </div>
       </section>
+
+      <VVCertificateStrip toolId="queueing" className="mt-4" />
 
       {/* Tabs */}
       <div
@@ -257,7 +377,11 @@ export const QueueingCalculatorView: React.FC = () => {
                   onChange={(e) =>
                     setMmcInput((p) => ({ ...p, lambdaPerMin: Number(e.target.value) }))
                   }
-                  className="w-full px-3 py-2 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+                  className={`w-full px-3 py-2 text-sm font-mono-num font-bold border ${
+                    mmcInput.lambdaPerMin <= 0
+                      ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                      : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
+                  }`}
                 />
               </div>
 
@@ -273,7 +397,11 @@ export const QueueingCalculatorView: React.FC = () => {
                   onChange={(e) =>
                     setMmcInput((p) => ({ ...p, serviceTimeMin: Number(e.target.value) }))
                   }
-                  className="w-full px-3 py-2 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+                  className={`w-full px-3 py-2 text-sm font-mono-num font-bold border ${
+                    mmcInput.serviceTimeMin <= 0
+                      ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                      : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
+                  }`}
                 />
               </div>
 
@@ -290,7 +418,11 @@ export const QueueingCalculatorView: React.FC = () => {
                   onChange={(e) =>
                     setMmcInput((p) => ({ ...p, targetSL: Number(e.target.value) / 100 }))
                   }
-                  className="w-full px-3 py-2 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+                  className={`w-full px-3 py-2 text-sm font-mono-num font-bold border ${
+                    mmcInput.targetSL <= 0 || mmcInput.targetSL >= 1
+                      ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                      : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
+                  }`}
                 />
               </div>
 
@@ -309,7 +441,11 @@ export const QueueingCalculatorView: React.FC = () => {
                       targetTimeMin: Number(e.target.value) / 60,
                     }))
                   }
-                  className="w-full px-3 py-2 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+                  className={`w-full px-3 py-2 text-sm font-mono-num font-bold border ${
+                    mmcInput.targetTimeMin < 0
+                      ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                      : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
+                  }`}
                 />
               </div>
 
@@ -329,7 +465,11 @@ export const QueueingCalculatorView: React.FC = () => {
                       shrinkage: Number(e.target.value) / 100,
                     }))
                   }
-                  className="w-full px-3 py-2 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+                  className={`w-full px-3 py-2 text-sm font-mono-num font-bold border ${
+                    mmcInput.shrinkage < 0 || mmcInput.shrinkage >= 1
+                      ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                      : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
+                  }`}
                 />
               </div>
             </div>

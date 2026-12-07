@@ -7,6 +7,7 @@ import {
   Check,
   Copy,
   Download,
+  Leaf,
   RotateCcw,
 } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -19,6 +20,12 @@ import {
   downloadShiftScheduleWorkbook,
   type ShiftRosterEntry,
 } from '../utils/shiftScheduleExcel';
+import {
+  MethodologyTransparencyButton,
+  VVCertificateStrip,
+} from './MethodologyTransparencyButton';
+import { GreenIETransportModule } from './GreenIETransportModule';
+import { AuditReportExportButton } from './AuditReportExportButton';
 
 type ProductTab = 'tool' | 'solver' | 'overview';
 
@@ -65,6 +72,7 @@ export const ShiftSchedulingProductView: React.FC = () => {
   const patternDesc = isAr ? PATTERN_DESC_AR : PATTERN_DESC_EN;
 
   const [activeTab, setActiveTab] = useState<ProductTab>('tool');
+  const [showGreenModule, setShowGreenModule] = useState<boolean>(false);
   const [facilityName, setFacilityName] = useState(
     isAr ? 'منشأة تشغيلية نموذجية' : 'Sample Operations Facility'
   );
@@ -207,6 +215,58 @@ export const ShiftSchedulingProductView: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <MethodologyTransparencyButton toolId="shift-scheduling" />
+          <AuditReportExportButton
+            toolName={
+              isAr
+                ? 'نموذج جدولة الورديات الأسبوعية (Shift Scheduling ILP)'
+                : 'Weekly Shift Scheduling Optimizer (ILP)'
+            }
+            fileName="shift-scheduling-audit"
+            isValid={
+              result.feasible &&
+              need.every((v) => Number.isFinite(v) && v >= 0) &&
+              dayCost.every((v) => Number.isFinite(v) && v >= 0) &&
+              (parsedMaxStaff === null || (Number.isFinite(parsedMaxStaff) && parsedMaxStaff > 0))
+            }
+            mandatoryValues={[...need, ...dayCost]}
+            inputs={[
+              { label: isAr ? 'اسم المنشأة' : 'Facility', value: facilityName },
+              {
+                label: isAr ? 'الاحتياج اليومي (7 أيام)' : 'Daily Need (7 days)',
+                value: days.map((d, idx) => `${d}:${need[idx]}`).join(' | '),
+              },
+              {
+                label: isAr ? 'التكلفة اليومية' : 'Daily Wage Cost',
+                value: days.map((d, idx) => `${d}:${dayCost[idx]}`).join(' | '),
+              },
+              {
+                label: isAr ? 'السقف الأقصى للموظفين' : 'Max Staff Cap',
+                value: parsedMaxStaff !== null ? parsedMaxStaff : isAr ? 'غير مقيد' : 'Uncapped',
+              },
+            ]}
+            equations={[
+              {
+                name: 'Integer Linear Program (Min Weekly Staffing Cost)',
+                formula: 'min Z = Σ_p (C_p · x_p), where C_p = Σ_d (a_pd · DayCost_d)',
+              },
+              {
+                name: 'Daily Coverage Constraint',
+                formula: 'Σ_p (a_pd · x_p) ≥ Need_d  ∀ d ∈ {1..7}, x_p ∈ ℤ≥0',
+              },
+            ]}
+            results={[
+              { label: isAr ? 'إجمالي الموظفين المطلوب' : 'Total Optimal Staff', value: result.totalStaff },
+              { label: isAr ? 'التكلفة الأسبوعية الدنيا' : 'Min Weekly Cost', value: result.totalWeeklyCost.toFixed(2) },
+              { label: isAr ? 'الحد الأدنى النظري' : 'Theoretical Lower Bound', value: result.theoreticalLowerBound },
+              { label: isAr ? 'أيام العمل المطلوبة' : 'Total Person-Days', value: result.totalPersonDaysRequired },
+            ]}
+            interpretation={
+              isAr
+                ? `يتم تغطية كامل الاحتياج الأسبوعي (${result.totalPersonDaysRequired} يوم-عمل) عبر توظيف ${result.totalStaff} موظفين بتكلفة أسبوعية دنيا قدرها ${result.totalWeeklyCost.toFixed(2)} (مع يومين راحة متتاليين لكل نمط).`
+                : `Full weekly coverage (${result.totalPersonDaysRequired} person-days) is achieved with ${result.totalStaff} staff at a minimum weekly cost of ${result.totalWeeklyCost.toFixed(2)}.`
+            }
+          />
           <button
             type="button"
             onClick={handleDownload}
@@ -226,6 +286,8 @@ export const ShiftSchedulingProductView: React.FC = () => {
           </button>
         </div>
       </section>
+
+      <VVCertificateStrip toolId="shift-scheduling" className="mt-4" />
 
       {/* Product Sub-Navigation Tabs */}
       <div
@@ -808,6 +870,47 @@ export const ShiftSchedulingProductView: React.FC = () => {
                   </div>
                 )}
               </section>
+
+              {/* Optional Toggle for Modular Green IE Sustainability Module */}
+              <div className="bg-[#FAF9F6] border border-[#9CD4AC] p-4 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 text-sm font-bold text-[#137333]">
+                    <Leaf className="w-4 h-4" />
+                    <span>
+                      {isAr
+                        ? 'وحدة الهندسة الصناعية المستدامة (Green IE Module — اختياري)'
+                        : 'Optional Sustainable IE Add-On (Green IE Module)'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowGreenModule((v) => !v)}
+                    className={`px-3.5 py-1.5 text-xs font-semibold border transition-colors ${
+                      showGreenModule
+                        ? 'bg-[#137333] text-white border-[#137333]'
+                        : 'bg-white text-[#137333] border-[#9CD4AC] hover:bg-[#E6F4EA]'
+                    }`}
+                  >
+                    {showGreenModule
+                      ? isAr
+                        ? 'إخفاء وحدة الاستدامة'
+                        : 'Hide Green IE Module'
+                      : isAr
+                      ? 'تفعيل حاسبة الكربون ومفاضلة الاستدامة'
+                      : 'Enable Green IE Module'}
+                  </button>
+                </div>
+
+                {showGreenModule && (
+                  <GreenIETransportModule
+                    defaultBaselineCost={
+                      result.totalWeeklyCost > 0 ? result.totalWeeklyCost : 1075
+                    }
+                    defaultDistanceKm={450}
+                    contextMode="scheduling"
+                  />
+                )}
+              </div>
             </>
           )}
         </div>

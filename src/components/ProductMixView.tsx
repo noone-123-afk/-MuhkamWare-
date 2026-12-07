@@ -19,6 +19,11 @@ import {
   solveProductMix,
 } from '../utils/productMixSolver';
 import { downloadProductMixWorkbook } from '../utils/productMixExcel';
+import {
+  MethodologyTransparencyButton,
+  VVCertificateStrip,
+} from './MethodologyTransparencyButton';
+import { AuditReportExportButton } from './AuditReportExportButton';
 
 type ProductTab = 'tool' | 'solver' | 'overview';
 
@@ -207,24 +212,108 @@ export const ProductMixView: React.FC = () => {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleDownload}
-          disabled={downloading}
-          className="inline-flex items-center gap-2.5 px-5 py-3 text-sm font-semibold text-white bg-[#122D4A] hover:bg-[#0D2136] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
-        >
-          <Download className="w-4 h-4" />
-          <span>
-            {downloading
-              ? isAr
-                ? 'جاري تجهيز الملف...'
-                : 'Preparing Workbook...'
-              : isAr
-              ? 'تنزيل قالب خلطة المنتجات (.xlsx)'
-              : 'Download Product Mix (.xlsx)'}
-          </span>
-        </button>
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <MethodologyTransparencyButton toolId="product-mix" />
+          <AuditReportExportButton
+            toolName={
+              isAr
+                ? 'محسّن خلطة المنتجات الإنتاجية (Product Mix LP/ILP)'
+                : 'Product Mix Profit Optimizer (LP/ILP)'
+            }
+            fileName="product-mix-audit"
+            isValid={
+              result.feasible &&
+              input.products.every(
+                (p) =>
+                  Number.isFinite(p.profit) &&
+                  Number.isFinite(p.minQty) &&
+                  Number.isFinite(p.maxQty) &&
+                  p.minQty >= 0 &&
+                  p.maxQty >= p.minQty
+              ) &&
+              input.resources.every((r) => Number.isFinite(r.available) && r.available >= 0) &&
+              input.usage.every((row) => row.every((u) => Number.isFinite(u) && u >= 0))
+            }
+            mandatoryValues={[
+              ...input.products.flatMap((p) => [p.profit, p.minQty, p.maxQty]),
+              ...input.resources.map((r) => r.available),
+              ...input.usage.flat(),
+            ]}
+            inputs={[
+              {
+                label: isAr ? 'نمط الحل' : 'Solver Mode',
+                value:
+                  input.mode === 'integer'
+                    ? isAr
+                      ? 'صحيح (Integer ILP)'
+                      : 'Integer ILP'
+                    : isAr
+                    ? 'مستمر (Continuous LP)'
+                    : 'Continuous LP',
+              },
+              {
+                label: isAr ? 'المنتجات والربح/وحدة' : 'Products & Unit Profit',
+                value: input.products.map((p) => `${p.name}:${p.profit}`).join(' | '),
+              },
+              {
+                label: isAr ? 'سعات الموارد المتاحة' : 'Resource Capacities',
+                value: input.resources.map((r) => `${r.name}:${r.available}`).join(' | '),
+              },
+            ]}
+            equations={[
+              {
+                name: 'Objective Function (Maximize Profit)',
+                formula: 'max Z = Σ_j (Profit_j · x_j)',
+              },
+              {
+                name: 'Resource Capacity & Bound Constraints',
+                formula: 'Σ_j (a_ij · x_j) ≤ Available_i , Min_j ≤ x_j ≤ Max_j',
+              },
+            ]}
+            results={[
+              { label: isAr ? 'أقصى ربح إجمالي' : 'Optimal Total Profit', value: result.totalProfit.toFixed(2) },
+              {
+                label: isAr ? 'كميات الإنتاج المثلى' : 'Optimal Quantities',
+                value: input.products
+                  .map((p, idx) => `${p.name}=${result.quantities[idx]?.toFixed(2) ?? 0}`)
+                  .join(' | '),
+              },
+              {
+                label: isAr ? 'الموارد المختنقة (Bottlenecks)' : 'Binding Bottlenecks',
+                value:
+                  result.resourceSensitivity
+                    .filter((rs) => rs.isBottleneck)
+                    .map((rs) => `${rs.name} (SP=${rs.shadowPrice.toFixed(2)})`)
+                    .join(' | ') || (isAr ? 'لا يوجد' : 'None'),
+              },
+            ]}
+            interpretation={
+              isAr
+                ? `يحقق مزيج الإنتاج الأمثل (${input.mode === 'integer' ? 'الصحيح' : 'المستمر'}) ربحاً إجمالياً قدره ${result.totalProfit.toFixed(2)} ضمن جميع قيود الطاقة المتاحة للموارد.`
+                : `The optimal ${input.mode} production mix achieves a total profit of ${result.totalProfit.toFixed(2)} within all resource capacity bounds.`
+            }
+          />
+          <button
+            type="button"
+            onClick={handleDownload}
+            disabled={downloading}
+            className="inline-flex items-center gap-2.5 px-5 py-3 text-sm font-semibold text-white bg-[#122D4A] hover:bg-[#0D2136] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
+          >
+            <Download className="w-4 h-4" />
+            <span>
+              {downloading
+                ? isAr
+                  ? 'جاري تجهيز الملف...'
+                  : 'Preparing Workbook...'
+                : isAr
+                ? 'تنزيل قالب خلطة المنتجات (.xlsx)'
+                : 'Download Product Mix (.xlsx)'}
+            </span>
+          </button>
+        </div>
       </section>
+
+      <VVCertificateStrip toolId="product-mix" className="mt-4" />
 
       {/* Tabs */}
       <div

@@ -17,6 +17,11 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
+  MethodologyTransparencyButton,
+  VVCertificateStrip,
+} from './MethodologyTransparencyButton';
+import { AuditReportExportButton } from './AuditReportExportButton';
+import {
   applyMatrixProbabilityOverrides,
   applyTreeChanceOverrides,
   buildTreeFromMatrix,
@@ -1283,24 +1288,166 @@ export const DecisionTreeEvpiView: React.FC = () => {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleDownload}
-          disabled={downloading || !analysis.valid}
-          className="inline-flex items-center gap-2.5 px-5 py-3 text-sm font-semibold text-white bg-[#122D4A] hover:bg-[#0D2136] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
-        >
-          <Download className="w-4 h-4" />
-          <span>
-            {downloading
-              ? isAr
-                ? 'جاري تجهيز الملف...'
-                : 'Preparing Workbook...'
-              : isAr
-              ? 'تنزيل نموذج شجرة القرارات (.xlsx)'
-              : 'Download Decision Tree (.xlsx)'}
-          </span>
-        </button>
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <MethodologyTransparencyButton toolId="decision-tree" />
+          <AuditReportExportButton
+            toolName={
+              isAr
+                ? 'شجرة القرارات وحاسبة قيمة المعلومات التامة (Decision Tree & EVPI)'
+                : 'Decision Tree & EVPI Analyzer'
+            }
+            fileName="MuhkamWare-DecisionTree-EVPI-Audit"
+            isValid={analysis.valid}
+            mandatoryValues={
+              builderMode === 'matrix'
+                ? [
+                    ...matrix.states.map((s) => s.probability),
+                    ...matrix.alternatives.map((a) => a.upfrontCost),
+                    ...matrix.payoffs.flat(),
+                  ]
+                : [analysis.emvStar, analysis.eppi, analysis.evpi]
+            }
+            inputs={
+              builderMode === 'matrix'
+                ? [
+                    {
+                      label: isAr ? 'عنوان القرار' : 'Decision Problem',
+                      value: matrix.decisionLabel,
+                    },
+                    ...matrix.states.map((st) => ({
+                      label: isAr
+                        ? `احتمال حالة: ${st.name}`
+                        : `State Prob: ${st.name}`,
+                      value: `${(st.probability * 100).toFixed(1)}% (${st.probability})`,
+                    })),
+                    ...matrix.alternatives.map((alt, aIdx) => ({
+                      label: isAr
+                        ? `البديل: ${alt.name}`
+                        : `Alternative: ${alt.name}`,
+                      value: `${(matrix.payoffs[aIdx] || [])
+                        .map((p) => p.toLocaleString('en-US'))
+                        .join(' / ')}${
+                        alt.upfrontCost
+                          ? isAr
+                            ? ` | تكلفة أولية: ${alt.upfrontCost.toLocaleString('en-US')}`
+                            : ` | Upfront: ${alt.upfrontCost.toLocaleString('en-US')}`
+                          : ''
+                      }`,
+                    })),
+                  ]
+                : [
+                    {
+                      label: isAr ? 'العقدة الجذرية' : 'Root Node',
+                      value: customTree.label,
+                    },
+                    {
+                      label: isAr ? 'إجمالي العقد / النهايات' : 'Nodes / Terminals',
+                      value: `${analysis.nodeCount} / ${analysis.terminalCount}`,
+                    },
+                    ...analysis.scenarios.map((sc) => ({
+                      label: isAr
+                        ? `سيناريو: ${sc.label}`
+                        : `Scenario: ${sc.label}`,
+                      value: `P=${sc.probability.toFixed(3)} | ${sc.bestAlternativeLabel}: ${sc.bestPayoff.toLocaleString('en-US')}`,
+                    })),
+                  ]
+            }
+            equations={[
+              {
+                name: isAr
+                  ? 'القيمة النقدية المتوقعة (EMV)'
+                  : 'Expected Monetary Value (EMV)',
+                formula: 'EMV(A_i) = Σ [ P(S_j) × Payoff(A_i, S_j) ]',
+              },
+              {
+                name: isAr
+                  ? 'العائد المتوقع مع المعلومات التامة (EPPI)'
+                  : 'Expected Payoff with Perfect Information (EPPI)',
+                formula: 'EPPI = Σ [ P(S_j) × Max_i(Payoff(A_i, S_j)) ]',
+              },
+              {
+                name: isAr
+                  ? 'قيمة المعلومات التامة المتوقعة (EVPI)'
+                  : 'Expected Value of Perfect Information (EVPI)',
+                formula: 'EVPI = EPPI - Max(EMV)',
+              },
+            ]}
+            results={
+              analysis.valid
+                ? [
+                    {
+                      label: isAr ? 'القرار الأمثل' : 'Optimal Decision',
+                      value: analysis.bestRootDecisionLabel,
+                    },
+                    {
+                      label: isAr ? 'أعلى قيمة متوقعة (EMV*)' : 'Optimal EMV*',
+                      value: analysis.emvStar.toLocaleString('en-US', {
+                        maximumFractionDigits: 2,
+                      }),
+                    },
+                    {
+                      label: isAr
+                        ? 'العائد مع المعلومات التامة (EPPI)'
+                        : 'EPPI',
+                      value: analysis.eppi.toLocaleString('en-US', {
+                        maximumFractionDigits: 2,
+                      }),
+                    },
+                    {
+                      label: isAr
+                        ? 'قيمة المعلومات التامة (EVPI)'
+                        : 'EVPI',
+                      value: `${analysis.evpi.toLocaleString('en-US', {
+                        maximumFractionDigits: 2,
+                      })} (${analysis.evpiRatioPercent.toFixed(1)}%)`,
+                    },
+                  ]
+                : [
+                    {
+                      label: isAr ? 'حالة النموذج' : 'Model Status',
+                      value: analysis.errorCode ?? 'INVALID',
+                    },
+                  ]
+            }
+            interpretation={
+              analysis.valid
+                ? isAr
+                  ? `بافتراض حياد متخذ القرار تجاه المخاطرة (Risk-Neutral)، يُنصح باعتماد البديل "${analysis.bestRootDecisionLabel}" بعائد متوقع EMV* = ${analysis.emvStar.toLocaleString('en-US', { maximumFractionDigits: 2 })}. تمثل قيمة EVPI = ${analysis.evpi.toLocaleString('en-US', { maximumFractionDigits: 2 })} السقف الأقصى الاقتصادي للاستثمار في دراسات السوق أو التنبؤ الدقيق.`
+                  : `Assuming a Risk-Neutral decision maker, "${analysis.bestRootDecisionLabel}" maximizes expected value at EMV* = ${analysis.emvStar.toLocaleString('en-US', { maximumFractionDigits: 2 })}. EVPI = ${analysis.evpi.toLocaleString('en-US', { maximumFractionDigits: 2 })} sets the upper budget limit for perfect forecasting.`
+                : isAr
+                ? 'النموذج غير مكتمل: يرجى التحقق من أن مجموع الاحتمالات في كل عقدة فرصة يساوي 1.00 وأن جميع القيم رقمية صحيحة.'
+                : 'Model invalid: verify that probabilities in each chance node sum to 1.00 and all values are valid numbers.'
+            }
+          />
+          <a
+            href={`${import.meta.env.BASE_URL}decision-tree-vanilla.html`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 px-3.5 py-2.5 text-xs font-semibold border border-[#E3E0D8] bg-[#FAF9F6] hover:border-[#122D4A] text-[#122D4A] transition-colors whitespace-nowrap shrink-0"
+          >
+            <span>{isAr ? 'النسخة المستقلة (Vanilla JS)' : 'Standalone Vanilla JS'}</span>
+          </a>
+          <button
+            type="button"
+            onClick={handleDownload}
+            disabled={downloading || !analysis.valid}
+            className="inline-flex items-center gap-2.5 px-5 py-3 text-sm font-semibold text-white bg-[#122D4A] hover:bg-[#0D2136] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
+          >
+            <Download className="w-4 h-4" />
+            <span>
+              {downloading
+                ? isAr
+                  ? 'جاري تجهيز الملف...'
+                  : 'Preparing Workbook...'
+                : isAr
+                ? 'تنزيل نموذج شجرة القرارات (.xlsx)'
+                : 'Download Decision Tree (.xlsx)'}
+            </span>
+          </button>
+        </div>
       </section>
+
+      <VVCertificateStrip toolId="decision-tree" className="mt-4" />
 
       {/* Main Navigation Tabs */}
       <div
@@ -1553,6 +1700,39 @@ export const DecisionTreeEvpiView: React.FC = () => {
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
+                      onClick={() => {
+                        setIoNotice({
+                          type: analysis.valid ? 'ok' : 'err',
+                          text: analysis.valid
+                            ? isAr
+                              ? `تم التحقق بنجاح: مجموع الاحتمالات ${(matrixProbSum * 100).toFixed(2)}% (1.00 ± 0.001) وجميع العوائد أرقام صحيحة.`
+                              : `Validated: probability sum = ${matrixProbSum.toFixed(3)} (1.00 ± 0.001) and all payoffs are valid.`
+                            : analysis.errorCode === 'INVALID_NUMBER'
+                            ? isAr
+                              ? 'تنبيه: يرجى التأكد من إدخال قيم رقمية صحيحة'
+                              : 'Alert: Please enter valid finite numeric values.'
+                            : isAr
+                            ? `خطأ في الاحتمالات: المجموع الحالي ${matrixProbSum.toFixed(4)} لا يساوي 1.00 (± 0.001).`
+                            : `Probability error: current sum ${matrixProbSum.toFixed(4)} does not equal 1.00 (± 0.001).`,
+                        });
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold border transition-colors whitespace-nowrap shrink-0 ${
+                        analysis.valid
+                          ? 'bg-[#E6F4EA] border-[#137333] text-[#137333] hover:bg-[#D7EEDF]'
+                          : 'bg-[#FCE8E6] border-[#C5221F] text-[#C5221F] hover:bg-[#FAD2CF]'
+                      }`}
+                    >
+                      {analysis.valid ? (
+                        <Check className="w-3.5 h-3.5" />
+                      ) : (
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {isAr ? 'تحقق من صحة البيانات' : 'Validate Inputs'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={addAlternative}
                       disabled={matrix.alternatives.length >= 8}
                       className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium border border-[#E3E0D8] bg-white hover:border-[#122D4A] disabled:opacity-40"
@@ -1632,38 +1812,56 @@ export const DecisionTreeEvpiView: React.FC = () => {
                           {isAr ? 'احتمال الحالة P(State) %' : 'State Probability (%) '}
                         </td>
                         <td className="py-2.5 px-3 text-center text-xs text-[#94A3B8]">—</td>
-                        {matrix.states.map((st, sIdx) => (
-                          <td key={sIdx} className="p-1.5">
-                            <input
-                              type="number"
-                              min={0}
-                              max={100}
-                              step="any"
-                              value={Number((st.probability * 100).toFixed(2))}
-                              onChange={(e) => {
-                                const val = Number(e.target.value) / 100;
-                                updateUserMatrix((prev) => ({
-                                  ...prev,
-                                  states: prev.states.map((item, j) =>
-                                    j === sIdx ? { ...item, probability: val } : item
-                                  ),
-                                }));
-                              }}
-                              className="w-full py-1 px-2 text-center font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
-                            />
-                          </td>
-                        ))}
+                        {matrix.states.map((st, sIdx) => {
+                          const badProb =
+                            !Number.isFinite(st.probability) ||
+                            st.probability < 0 ||
+                            st.probability > 1 ||
+                            Math.abs(matrixProbSum - 1) > 0.001;
+                          return (
+                            <td key={sIdx} className="p-1.5">
+                              <input
+                                type="number"
+                                min={0}
+                                max={100}
+                                step="any"
+                                value={
+                                  Number.isFinite(st.probability)
+                                    ? Number((st.probability * 100).toFixed(2))
+                                    : ''
+                                }
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  const val = raw.trim() === '' ? Number.NaN : Number(raw) / 100;
+                                  updateUserMatrix((prev) => ({
+                                    ...prev,
+                                    states: prev.states.map((item, j) =>
+                                      j === sIdx ? { ...item, probability: val } : item
+                                    ),
+                                  }));
+                                }}
+                                className={`w-full py-1 px-2 text-center font-mono-num font-bold border focus:outline-none ${
+                                  badProb
+                                    ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                                    : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
+                                }`}
+                              />
+                            </td>
+                          );
+                        })}
                         <td className="py-2.5 px-3 text-center font-mono-num text-xs font-bold">
                           <span
                             className={
-                              Math.abs(matrixProbSum - 1) <= 1e-4
+                              Number.isFinite(matrixProbSum) && Math.abs(matrixProbSum - 1) <= 0.001
                                 ? 'text-[#137333]'
                                 : 'text-[#C5221F]'
                             }
                           >
-                            {(matrixProbSum * 100).toFixed(1)}%
+                            {Number.isFinite(matrixProbSum)
+                              ? `${(matrixProbSum * 100).toFixed(1)}%`
+                              : '—'}
                           </span>
-                          {Math.abs(matrixProbSum - 1) > 1e-4 && (
+                          {(!Number.isFinite(matrixProbSum) || Math.abs(matrixProbSum - 1) > 0.001) && (
                             <button
                               type="button"
                               onClick={normalizeMatrixProbs}
@@ -1716,9 +1914,10 @@ export const DecisionTreeEvpiView: React.FC = () => {
                                 type="number"
                                 min={0}
                                 step="any"
-                                value={alt.upfrontCost}
+                                value={Number.isFinite(alt.upfrontCost) ? alt.upfrontCost : ''}
                                 onChange={(e) => {
-                                  const val = Number(e.target.value);
+                                  const raw = e.target.value;
+                                  const val = raw.trim() === '' ? Number.NaN : Number(raw);
                                   updateUserMatrix((prev) => ({
                                     ...prev,
                                     alternatives: prev.alternatives.map((item, i) =>
@@ -1726,30 +1925,43 @@ export const DecisionTreeEvpiView: React.FC = () => {
                                     ),
                                   }));
                                 }}
-                                className="w-full py-1 px-2 text-center font-mono-num text-[#122D4A] bg-[#FAF9F6] border border-[#E3E0D8]"
+                                className={`w-full py-1 px-2 text-center font-mono-num border focus:outline-none ${
+                                  !Number.isFinite(alt.upfrontCost) || alt.upfrontCost < 0
+                                    ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                                    : 'text-[#122D4A] bg-[#FAF9F6] border-[#E3E0D8]'
+                                }`}
                               />
                             </td>
-                            {matrix.states.map((_, sIdx) => (
-                              <td key={sIdx} className="p-1.5">
-                                <input
-                                  type="number"
-                                  step="any"
-                                  value={matrix.payoffs[aIdx]?.[sIdx] ?? 0}
-                                  onChange={(e) => {
-                                    const val = Number(e.target.value);
-                                    updateUserMatrix((prev) => ({
-                                      ...prev,
-                                      payoffs: prev.payoffs.map((row, ri) =>
-                                        ri === aIdx
-                                          ? row.map((v, si) => (si === sIdx ? val : v))
-                                          : row
-                                      ),
-                                    }));
-                                  }}
-                                  className="w-full py-1 px-2 text-center font-mono-num text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
-                                />
-                              </td>
-                            ))}
+                            {matrix.states.map((_, sIdx) => {
+                              const cellVal = matrix.payoffs[aIdx]?.[sIdx];
+                              const badPayoff = !Number.isFinite(cellVal);
+                              return (
+                                <td key={sIdx} className="p-1.5">
+                                  <input
+                                    type="number"
+                                    step="any"
+                                    value={Number.isFinite(cellVal) ? cellVal : ''}
+                                    onChange={(e) => {
+                                      const raw = e.target.value;
+                                      const val = raw.trim() === '' ? Number.NaN : Number(raw);
+                                      updateUserMatrix((prev) => ({
+                                        ...prev,
+                                        payoffs: prev.payoffs.map((row, ri) =>
+                                          ri === aIdx
+                                            ? row.map((v, si) => (si === sIdx ? val : v))
+                                            : row
+                                        ),
+                                      }));
+                                    }}
+                                    className={`w-full py-1 px-2 text-center font-mono-num border focus:outline-none ${
+                                      badPayoff
+                                        ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                                        : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
+                                    }`}
+                                  />
+                                </td>
+                              );
+                            })}
                             <td className="py-2 px-3 text-center font-mono-num font-bold text-[#122D4A]">
                               {analysis.valid && evalAlt
                                 ? evalAlt.totalFromParent.toLocaleString('en-US', {
@@ -2005,15 +2217,15 @@ export const DecisionTreeEvpiView: React.FC = () => {
                 <p className="font-bold">
                   {analysis.errorCode === 'INVALID_PROBABILITY_SUM'
                     ? isAr
-                      ? 'مجموع احتمالات إحدى عقد الفرص لا يساوي 100%'
-                      : 'Chance Node Probabilities Do Not Sum to 100%'
+                      ? 'مجموع احتمالات إحدى عقد الفرص لا يساوي 1.00 (ضمن هامش ± 0.001)'
+                      : 'Chance Node Probabilities Do Not Sum to 1.00 (± 0.001)'
                     : analysis.errorCode === 'NEGATIVE_PROBABILITY'
                     ? isAr
                       ? 'توجد قيمة احتمال سالبة أو تتجاوز 100%'
                       : 'Probability Outside Valid [0%, 100%] Range'
                     : isAr
-                    ? 'بيانات غير صالحة في الشجرة'
-                    : 'Invalid Numeric Input in Tree'}
+                    ? 'تنبيه: يرجى التأكد من إدخال قيم رقمية صحيحة'
+                    : 'Alert: Please ensure all numeric inputs are valid finite numbers'}
                 </p>
                 {analysis.invalidChanceNodeLabels.length > 0 && (
                   <p className="text-xs">

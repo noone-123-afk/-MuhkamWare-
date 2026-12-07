@@ -19,6 +19,12 @@ import {
   solveTransportation,
 } from '../utils/transportationSolver';
 import { downloadTransportationWorkbook } from '../utils/transportationExcel';
+import {
+  MethodologyTransparencyButton,
+  VVCertificateStrip,
+} from './MethodologyTransparencyButton';
+import { GreenIETransportModule } from './GreenIETransportModule';
+import { AuditReportExportButton } from './AuditReportExportButton';
 
 type ProductTab = 'tool' | 'solver' | 'overview';
 
@@ -236,24 +242,103 @@ export const TransportationProductView: React.FC = () => {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleDownload}
-          disabled={downloading}
-          className="inline-flex items-center gap-2.5 px-5 py-3 text-sm font-semibold text-white bg-[#122D4A] hover:bg-[#0D2136] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
-        >
-          <Download className="w-4 h-4" />
-          <span>
-            {downloading
-              ? isAr
-                ? 'جاري تجهيز الملف...'
-                : 'Preparing Workbook...'
-              : isAr
-              ? 'تنزيل قالب النقل (.xlsx)'
-              : 'Download Transportation (.xlsx)'}
-          </span>
-        </button>
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <MethodologyTransparencyButton toolId="network-lp" />
+          <AuditReportExportButton
+            toolName={
+              isAr
+                ? 'نموذج النقل اللوجستي الأمثل (Transportation LP)'
+                : 'Transportation Network Linear Program'
+            }
+            fileName="transportation-lp-audit"
+            isValid={
+              result.feasible &&
+              input.sources.every((s) => Number.isFinite(s.supply) && s.supply >= 0) &&
+              input.destinations.every((d) => Number.isFinite(d.demand) && d.demand >= 0) &&
+              input.costs.every((row) => row.every((c) => Number.isFinite(c) && c >= 0))
+            }
+            mandatoryValues={[
+              ...input.sources.map((s) => s.supply),
+              ...input.destinations.map((d) => d.demand),
+              ...input.costs.flat(),
+            ]}
+            inputs={[
+              {
+                label: isAr ? 'عدد المصادر × الوجهات' : 'Network Size',
+                value: `${input.sources.length} × ${input.destinations.length}`,
+              },
+              {
+                label: isAr ? 'إجمالي العرض المتاح' : 'Total Supply',
+                value: result.totalSupply,
+              },
+              {
+                label: isAr ? 'إجمالي الطلب المطلوب' : 'Total Demand',
+                value: result.totalDemand,
+              },
+              {
+                label: isAr ? 'تفصيل المصادر' : 'Sources Supply',
+                value: input.sources.map((s) => `${s.name}:${s.supply}`).join(' | '),
+              },
+              {
+                label: isAr ? 'تفصيل الوجهات' : 'Destinations Demand',
+                value: input.destinations.map((d) => `${d.name}:${d.demand}`).join(' | '),
+              },
+            ]}
+            equations={[
+              {
+                name: 'Objective Function (Min Shipping + Penalty Cost)',
+                formula: 'min Z = Σ_i Σ_j c_ij · x_ij + Σ_j p_j · s_j',
+              },
+              {
+                name: 'Supply & Demand Flow Balance',
+                formula: 'Σ_j x_ij ≤ Supply_i , Σ_i x_ij + s_j = Demand_j , x_ij ≥ 0',
+              },
+            ]}
+            results={[
+              {
+                label: isAr ? 'التكلفة الكلية المثلى' : 'Optimal Total Cost',
+                value: result.totalCost.toFixed(2),
+              },
+              {
+                label: isAr ? 'تكلفة الشحن الفعلي' : 'Real Shipping Cost',
+                value: result.realShippingCost.toFixed(2),
+              },
+              {
+                label: isAr ? 'إجمالي العجز غير الملبى' : 'Total Shortage Units',
+                value: result.totalShortage,
+              },
+              {
+                label: isAr ? 'عدد المسارات النشطة' : 'Active Routes',
+                value: result.activeShipments.length,
+              },
+            ]}
+            interpretation={
+              isAr
+                ? `التكلفة الإجمالية المثلى لخطة النقل هي ${result.totalCost.toFixed(2)} عبر ${result.activeShipments.length} مساراً نشطاً (عرض ${result.totalSupply} مقابل طلب ${result.totalDemand}، عجز ${result.totalShortage}).`
+                : `Optimal transportation total cost is ${result.totalCost.toFixed(2)} across ${result.activeShipments.length} active shipments (Supply ${result.totalSupply} vs Demand ${result.totalDemand}).`
+            }
+          />
+          <button
+            type="button"
+            onClick={handleDownload}
+            disabled={downloading}
+            className="inline-flex items-center gap-2.5 px-5 py-3 text-sm font-semibold text-white bg-[#122D4A] hover:bg-[#0D2136] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
+          >
+            <Download className="w-4 h-4" />
+            <span>
+              {downloading
+                ? isAr
+                  ? 'جاري تجهيز الملف...'
+                  : 'Preparing Workbook...'
+                : isAr
+                ? 'تنزيل قالب النقل (.xlsx)'
+                : 'Download Transportation (.xlsx)'}
+            </span>
+          </button>
+        </div>
       </section>
+
+      <VVCertificateStrip toolId="network-lp" className="mt-4" />
 
       {/* Tabs */}
       <div
@@ -863,6 +948,13 @@ export const TransportationProductView: React.FC = () => {
                   </div>
                 </div>
               </section>
+
+              {/* Modular Green IE Module (Optional Sustainability Toggles) */}
+              <GreenIETransportModule
+                defaultBaselineCost={result.totalCost > 0 ? result.totalCost : 1075}
+                defaultDistanceKm={450}
+                contextMode="transport"
+              />
             </>
           )}
         </div>

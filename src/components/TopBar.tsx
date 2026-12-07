@@ -30,7 +30,7 @@ export const TopBar: React.FC = () => {
         {/* Zone 2: Concise Single-Line Navigation Links */}
         <nav
           aria-label={t.nav.ariaLabel}
-          className="hidden lg:flex items-center gap-6 text-sm font-medium text-[#4A5E73]"
+          className="hidden lg:flex items-center gap-4 xl:gap-5 text-sm font-medium text-[#4A5E73]"
         >
           <Link
             to={homeTarget}

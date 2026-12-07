@@ -17,6 +17,7 @@ import { IE_EXCEL_TEMPLATES } from '../data/ieExtras';
 import { downloadIETemplateXlsx } from '../utils/ieTemplatesExcel';
 import { EOQCalculator } from './EOQCalculator';
 import { AbcXyzInventoryStudio } from './AbcXyzInventoryStudio';
+import { MethodologyTransparencyButton } from './MethodologyTransparencyButton';
 import {
   type CustomerDemandNode,
   type DistanceMetric,
@@ -272,6 +273,7 @@ export const SupplyChainLogisticsView: React.FC<SupplyChainLogisticsViewProps> =
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <MethodologyTransparencyButton toolId="network-lp" />
           <button
             type="button"
             disabled={downloadingId === 'eoq-rop-safety'}

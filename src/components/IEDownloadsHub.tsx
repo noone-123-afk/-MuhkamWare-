@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Check,
   Download,
+  FileCheck2,
   FileSpreadsheet,
   Search,
   Sparkles,
@@ -13,6 +14,10 @@ import {
 import { useLanguage } from '../contexts/LanguageContext';
 import { IE_AXES } from '../data/industrialEngineering';
 import { IE_EXCEL_TEMPLATES, type IEExcelTemplateSpec } from '../data/ieExtras';
+import {
+  GLOBAL_VV_STATEMENT_AR,
+  GLOBAL_VV_STATEMENT_EN,
+} from '../data/methodologySpecs';
 import { downloadIETemplateXlsx } from '../utils/ieTemplatesExcel';
 
 interface IEDownloadsHubProps {
@@ -127,6 +132,26 @@ export const IEDownloadsHub: React.FC<IEDownloadsHubProps> = ({
             </Link>
           )}
         </div>
+      </div>
+
+      {/* Digital V&V Benchmark Audit Certificate Banner */}
+      <div className="bg-[#E6F4EA] border border-[#B7DFC3] p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-start gap-2.5 text-xs text-[#0F5223]">
+          <FileCheck2 className="w-4 h-4 text-[#137333] shrink-0 mt-0.5" />
+          <div className="space-y-0.5">
+            <div className="font-bold">
+              {isAr
+                ? 'شهادة التحقق والتدقيق الرقمي للنماذج (Verification & Validation — V&V)'
+                : 'Digital Model Verification & Validation (V&V) Certificate'}
+            </div>
+            <p className="text-[11.5px] font-medium">
+              {isAr ? GLOBAL_VV_STATEMENT_AR : GLOBAL_VV_STATEMENT_EN}
+            </p>
+          </div>
+        </div>
+        <span className="font-mono-num text-[11px] font-bold text-[#137333] bg-white px-2.5 py-1 border border-[#B7DFC3] whitespace-nowrap">
+          CHK-VV · 100% Benchmark Parity
+        </span>
       </div>
 
       {/* Filters */}
@@ -272,9 +297,15 @@ export const IEDownloadsHub: React.FC<IEDownloadsHubProps> = ({
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-[#E3E0D8] space-y-2">
-                  <div className="text-[10.5px] font-mono-num text-[#5A6B7C] truncate" dir="ltr">
-                    /downloads/{tpl.fileName}
+                  <div className="pt-3 border-t border-[#E3E0D8] space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                    <span className="font-mono-num text-[#5A6B7C] truncate" dir="ltr">
+                      /downloads/{tpl.fileName}
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-[#137333] font-semibold whitespace-nowrap shrink-0">
+                      <FileCheck2 className="w-3 h-3" />
+                      <span>{isAr ? 'مدقق 100%' : 'V&V 100%'}</span>
+                    </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <button

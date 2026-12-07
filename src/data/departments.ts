@@ -4,7 +4,8 @@ export type DepartmentId =
   | 'accounting'
   | 'business-administration'
   | 'human-resources'
-  | 'industrial-engineering';
+  | 'industrial-engineering'
+  | 'marketing-sales';
 
 export type DepartmentStatus = 'available' | 'auditing' | 'soon';
 
@@ -155,6 +156,35 @@ export const DEPARTMENTS: Department[] = [
         labelAr: 'موسوعة الهندسة الصناعية الشاملة (19 تخصصاً)',
         labelEn: '19-Discipline Industrial Engineering Encyclopedia',
         to: '/departments/industrial-engineering',
+      },
+    ],
+  },
+  {
+    id: 'marketing-sales',
+    index: '05',
+    slug: 'marketing-sales',
+    status: 'soon',
+    statusAr: 'قريباً',
+    statusEn: 'Coming Soon',
+    navLabelAr: 'التسويق والمبيعات',
+    navLabelEn: 'Marketing & Sales',
+    titleAr: 'قسم التسويق والمبيعات',
+    titleEn: 'Marketing & Sales',
+    summaryAr: 'تحليل قمع المبيعات، تسعير العروض، عائد الحملات التسويقية، ومتابعة الأهداف البيعية.',
+    summaryEn:
+      'Sales funnel analytics, pricing models, marketing campaign ROI, and sales quota tracking.',
+    modules: [
+      {
+        labelAr: 'تحليل قمع المبيعات ومعدلات التحويل (قريباً)',
+        labelEn: 'Sales Funnel & Conversion Rate Tracker (Planned)',
+      },
+      {
+        labelAr: 'حاسبة تكلفة الاستحواذ والعائد CAC / LTV / ROI (قريباً)',
+        labelEn: 'CAC, LTV & Campaign ROI Calculator (Planned)',
+      },
+      {
+        labelAr: 'حاسبة العمولات وتحقيق الأهداف البيعية (قريباً)',
+        labelEn: 'Sales Quota & Commission Model (Planned)',
       },
     ],
   },

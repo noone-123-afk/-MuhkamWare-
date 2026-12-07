@@ -556,6 +556,7 @@ export function buildTreeFromMatrix(matrix: PayoffMatrixInput): DecisionTreeNode
 }
 
 function cleanZero(n: number): number {
+  if (!Number.isFinite(n) || Number.isNaN(n)) return 0;
   return Math.abs(n) < 1e-9 ? 0 : Number(n.toFixed(4));
 }
 
@@ -642,7 +643,7 @@ function rollbackNode(
 
   if (node.type === 'chance') {
     const probSum = node.children.reduce((s, c) => s + c.probability, 0);
-    const probValid = Math.abs(probSum - 1) <= 1e-4 && !hasNegativeProb;
+    const probValid = Math.abs(probSum - 1) <= 0.001 && !hasNegativeProb && !hasInvalidNumber;
     if (!probValid) {
       invalidChanceNodeLabels.push(node.label);
     }

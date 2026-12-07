@@ -18,6 +18,11 @@ import {
   runMonteCarloSimulation,
 } from '../utils/monteCarloSolver';
 import { downloadMonteCarloWorkbook } from '../utils/monteCarloExcel';
+import {
+  MethodologyTransparencyButton,
+  VVCertificateStrip,
+} from './MethodologyTransparencyButton';
+import { AuditReportExportButton } from './AuditReportExportButton';
 
 type ProductTab = 'tool' | 'excel' | 'overview';
 
@@ -175,24 +180,83 @@ export const MonteCarloView: React.FC = () => {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleDownload}
-          disabled={downloading || !result.valid}
-          className="inline-flex items-center gap-2.5 px-5 py-3 text-sm font-semibold text-white bg-[#122D4A] hover:bg-[#0D2136] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
-        >
-          <Download className="w-4 h-4" />
-          <span>
-            {downloading
-              ? isAr
-                ? 'جاري تجهيز 7 أوراق...'
-                : 'Building 7-Sheet Workbook...'
-              : isAr
-              ? 'تنزيل نموذج مونت كارلو (.xlsx)'
-              : 'Download Monte Carlo (.xlsx)'}
-          </span>
-        </button>
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <MethodologyTransparencyButton toolId="monte-carlo" />
+          <AuditReportExportButton
+            toolName={
+              isAr
+                ? 'نموذج محاكاة مونت كارلو لتحليل المخاطر'
+                : 'Monte Carlo Quantitative Risk Simulation'
+            }
+            fileName="monte-carlo-risk-audit"
+            isValid={
+              result.valid &&
+              Number.isFinite(input.fixedCost) &&
+              input.fixedCost >= 0 &&
+              Number.isFinite(input.profitThreshold)
+            }
+            mandatoryValues={[input.fixedCost, input.profitThreshold, input.trials]}
+            inputs={[
+              { label: isAr ? 'التكلفة الثابتة' : 'Fixed Cost', value: input.fixedCost },
+              { label: isAr ? 'حد الربح المستهدف' : 'Target Profit Threshold', value: input.profitThreshold },
+              { label: isAr ? 'عدد التجارب العشوائية' : 'Simulation Trials', value: input.trials },
+              {
+                label: isAr ? 'توزيع الطلب' : 'Demand Distribution',
+                value: `${input.demand.distribution} (μ=${input.demand.mean}, min=${input.demand.min}, max=${input.demand.max})`,
+              },
+              {
+                label: isAr ? 'توزيع السعر' : 'Price Distribution',
+                value: `${input.price.distribution} (μ=${input.price.mean}, min=${input.price.min}, max=${input.price.max})`,
+              },
+              {
+                label: isAr ? 'توزيع التكلفة المتغيرة' : 'Var Cost Distribution',
+                value: `${input.varCost.distribution} (μ=${input.varCost.mean}, min=${input.varCost.min}, max=${input.varCost.max})`,
+              },
+            ]}
+            equations={[
+              {
+                name: 'Trial Profit Equation',
+                formula: 'Profit_k = Demand_k × (Price_k - VarCost_k) - FixedCost',
+              },
+              {
+                name: '95% Confidence Interval for Mean Profit',
+                formula: 'CI_95% = Mean ± 1.96 · (σ / √N)',
+              },
+            ]}
+            results={[
+              { label: isAr ? 'متوسط الربح المتوقع' : 'Expected Mean Profit', value: result.meanProfit.toFixed(2) },
+              { label: isAr ? 'احتمال الخسارة P(Profit < 0)' : 'Loss Probability', value: `${(result.probLoss * 100).toFixed(2)}%` },
+              { label: isAr ? 'نطاق الثقة 95%' : '95% Confidence Interval', value: `[${result.ci95Low.toFixed(0)}, ${result.ci95High.toFixed(0)}]` },
+              { label: isAr ? 'المئين الخامس (P5) و 95 (P95)' : 'P5 to P95 Range', value: `${result.p5.toFixed(0)} → ${result.p95.toFixed(0)}` },
+              { label: isAr ? 'الربح الحتمي عند المتوسطات' : 'Deterministic @ Means', value: result.deterministicProfitAtMeans.toFixed(2) },
+            ]}
+            interpretation={
+              isAr
+                ? `عبر ${input.trials.toLocaleString('en-US')} تجربة محاكاة، يبلغ متوسط الربح ${result.meanProfit.toFixed(0)} مع احتمال خسارة فعلي ${(result.probLoss * 100).toFixed(1)}% ونطاق P5–P95 بين ${result.p5.toFixed(0)} و ${result.p95.toFixed(0)}.`
+                : `Across ${input.trials.toLocaleString('en-US')} trials, expected profit is ${result.meanProfit.toFixed(0)} with ${(result.probLoss * 100).toFixed(1)}% loss probability and P5–P95 range [${result.p5.toFixed(0)}, ${result.p95.toFixed(0)}].`
+            }
+          />
+          <button
+            type="button"
+            onClick={handleDownload}
+            disabled={downloading || !result.valid}
+            className="inline-flex items-center gap-2.5 px-5 py-3 text-sm font-semibold text-white bg-[#122D4A] hover:bg-[#0D2136] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
+          >
+            <Download className="w-4 h-4" />
+            <span>
+              {downloading
+                ? isAr
+                  ? 'جاري تجهيز 7 أوراق...'
+                  : 'Building 7-Sheet Workbook...'
+                : isAr
+                ? 'تنزيل نموذج مونت كارلو (.xlsx)'
+                : 'Download Monte Carlo (.xlsx)'}
+            </span>
+          </button>
+        </div>
       </section>
+
+      <VVCertificateStrip toolId="monte-carlo" className="mt-4" />
 
       {/* Tabs */}
       <div
@@ -292,7 +356,11 @@ export const MonteCarloView: React.FC = () => {
                   onChange={(e) =>
                     setInput((p) => ({ ...p, fixedCost: Number(e.target.value) }))
                   }
-                  className="w-full px-3 py-2 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:border-[#122D4A] focus:outline-none"
+                  className={`w-full px-3 py-2 text-sm font-mono-num font-bold border focus:outline-none ${
+                    input.fixedCost < 0
+                      ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                      : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
+                  }`}
                 />
               </div>
 
