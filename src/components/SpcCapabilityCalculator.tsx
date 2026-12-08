@@ -479,19 +479,26 @@ export const SpcCapabilityCalculator: React.FC = () => {
           <span>
             {hasDatasetError
               ? isAr
-                ? datasetStats.errorAr
-                : datasetStats.errorEn
+                ? `تنبيه: البيانات المدخلة غير متسقة رياضياً — ${datasetStats.errorAr}`
+                : `Math Validation Alert: ${datasetStats.errorEn}`
+              : !Number.isFinite(usl) ||
+                !Number.isFinite(lsl) ||
+                !Number.isFinite(effectiveMean) ||
+                !Number.isFinite(effectiveSigma)
+              ? isAr
+                ? 'يرجى ملء جميع الحقول المطلوبة'
+                : 'Please fill in all required fields.'
               : Number.isFinite(usl) && Number.isFinite(lsl) && usl <= lsl
               ? isAr
-                ? 'تنبيه هندسي: يجب أن يكون الحد الأعلى للمواصفة (USL) أكبر من الحد الأدنى (LSL).'
-                : 'Validation Alert: Upper Specification Limit (USL) must be greater than LSL.'
+                ? 'تنبيه: البيانات المدخلة غير متسقة رياضياً — يجب أن يكون الحد الأعلى للمواصفة (USL) أكبر من الحد الأدنى (LSL).'
+                : 'Math Validation Alert: Upper Specification Limit (USL) must be greater than LSL.'
               : Number.isFinite(effectiveSigma) && effectiveSigma <= 0
               ? isAr
-                ? 'تنبيه هندسي: يجب أن يكون الانحراف المعياري (σ) أكبر من الصفر (> 0).'
-                : 'Validation Alert: Standard deviation (σ) must be strictly positive (> 0).'
+                ? 'تنبيه: البيانات المدخلة غير متسقة رياضياً — يجب أن يكون الانحراف المعياري (σ) أكبر من الصفر (> 0).'
+                : 'Math Validation Alert: Standard deviation (σ) must be strictly positive (> 0).'
               : isAr
-              ? 'تنبيه: يرجى التأكد من إدخال قيم رقمية صحيحة'
-              : 'Alert: Please enter valid finite numeric values'}
+              ? 'يرجى ملء جميع الحقول المطلوبة'
+              : 'Please fill in all required fields.'}
           </span>
         </div>
       ) : (

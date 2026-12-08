@@ -556,9 +556,10 @@ export const TransportationProductView: React.FC = () => {
                                 min={0}
                                 step="any"
                                 disabled={blocked}
-                                value={input.costs[i][j]}
+                                value={Number.isFinite(input.costs[i][j]) ? input.costs[i][j] : ''}
                                 onChange={(e) => {
-                                  const val = Number(e.target.value);
+                                  const raw = e.target.value;
+                                  const val = raw.trim() === '' ? Number.NaN : Number(raw);
                                   setInput((prev) => ({
                                     ...prev,
                                     costs: prev.costs.map((row, rIdx) =>
@@ -571,6 +572,8 @@ export const TransportationProductView: React.FC = () => {
                                 className={`w-full py-1 px-2 text-center font-mono-num text-sm border focus:outline-none ${
                                   blocked
                                     ? 'bg-[#FCE8E6] text-[#C5221F] border-[#F2B8B5] line-through'
+                                    : !Number.isFinite(input.costs[i][j]) || input.costs[i][j] < 0
+                                    ? 'bg-[#FCE8E6] text-[#C5221F] border-[#C5221F]'
                                     : 'bg-[#EEF4FB] text-[#0B5394] border-[#D3E0EE] focus:border-[#122D4A]'
                                 }`}
                               />
@@ -599,9 +602,10 @@ export const TransportationProductView: React.FC = () => {
                         <input
                           type="number"
                           min={0}
-                          value={src.supply}
+                          value={Number.isFinite(src.supply) ? src.supply : ''}
                           onChange={(e) => {
-                            const val = Number(e.target.value);
+                            const raw = e.target.value;
+                            const val = raw.trim() === '' ? Number.NaN : Number(raw);
                             setInput((prev) => ({
                               ...prev,
                               sources: prev.sources.map((s, idx) =>
@@ -609,7 +613,11 @@ export const TransportationProductView: React.FC = () => {
                               ),
                             }));
                           }}
-                          className="w-full py-1.5 px-2 text-center font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:border-[#122D4A] focus:outline-none"
+                          className={`w-full py-1.5 px-2 text-center font-mono-num font-bold border focus:outline-none ${
+                            !Number.isFinite(src.supply) || src.supply < 0
+                              ? 'bg-[#FCE8E6] text-[#C5221F] border-[#C5221F]'
+                              : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
+                          }`}
                         />
                       </td>
                     </tr>
@@ -625,9 +633,10 @@ export const TransportationProductView: React.FC = () => {
                         <input
                           type="number"
                           min={0}
-                          value={pen}
+                          value={Number.isFinite(pen) ? pen : ''}
                           onChange={(e) => {
-                            const val = Number(e.target.value);
+                            const raw = e.target.value;
+                            const val = raw.trim() === '' ? Number.NaN : Number(raw);
                             setInput((prev) => ({
                               ...prev,
                               penaltyCosts: prev.penaltyCosts.map((p, idx) =>
@@ -635,7 +644,11 @@ export const TransportationProductView: React.FC = () => {
                               ),
                             }));
                           }}
-                          className="w-full py-1 px-2 text-center font-mono-num text-xs font-semibold text-[#C5221F] bg-white border border-[#E3E0D8] focus:border-[#122D4A] focus:outline-none"
+                          className={`w-full py-1 px-2 text-center font-mono-num text-xs font-semibold border focus:outline-none ${
+                            !Number.isFinite(pen) || pen < 0
+                              ? 'bg-[#FCE8E6] text-[#C5221F] border-[#C5221F]'
+                              : 'text-[#C5221F] bg-white border-[#E3E0D8] focus:border-[#122D4A]'
+                          }`}
                         />
                       </td>
                     ))}
@@ -654,9 +667,10 @@ export const TransportationProductView: React.FC = () => {
                         <input
                           type="number"
                           min={0}
-                          value={dst.demand}
+                          value={Number.isFinite(dst.demand) ? dst.demand : ''}
                           onChange={(e) => {
-                            const val = Number(e.target.value);
+                            const raw = e.target.value;
+                            const val = raw.trim() === '' ? Number.NaN : Number(raw);
                             setInput((prev) => ({
                               ...prev,
                               destinations: prev.destinations.map((d, idx) =>
@@ -664,7 +678,11 @@ export const TransportationProductView: React.FC = () => {
                               ),
                             }));
                           }}
-                          className="w-full py-1.5 px-2 text-center font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:border-[#122D4A] focus:outline-none"
+                          className={`w-full py-1.5 px-2 text-center font-mono-num font-bold border focus:outline-none ${
+                            !Number.isFinite(dst.demand) || dst.demand < 0
+                              ? 'bg-[#FCE8E6] text-[#C5221F] border-[#C5221F]'
+                              : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
+                          }`}
                         />
                       </td>
                     ))}
@@ -682,11 +700,27 @@ export const TransportationProductView: React.FC = () => {
               <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
               <div className="text-sm">
                 <p className="font-bold">
-                  {isAr ? 'تعذر إيجاد حل صالح' : 'No Valid Solution'}
+                  {input.sources.some((s) => !Number.isFinite(s.supply)) ||
+                  input.destinations.some((d) => !Number.isFinite(d.demand)) ||
+                  input.costs.some((row) => row.some((c) => !Number.isFinite(c))) ||
+                  input.penaltyCosts.some((p) => !Number.isFinite(p))
+                    ? isAr
+                      ? 'يرجى ملء جميع الحقول المطلوبة'
+                      : 'Please fill in all required fields.'
+                    : isAr
+                    ? 'تنبيه: البيانات المدخلة غير متسقة رياضياً'
+                    : 'No Valid Solution'}
                 </p>
                 <p>
-                  {isAr
-                    ? 'تأكد من أن جميع الطاقات والطلبات والتكاليف أعداد غير سالبة.'
+                  {input.sources.some((s) => !Number.isFinite(s.supply)) ||
+                  input.destinations.some((d) => !Number.isFinite(d.demand)) ||
+                  input.costs.some((row) => row.some((c) => !Number.isFinite(c))) ||
+                  input.penaltyCosts.some((p) => !Number.isFinite(p))
+                    ? isAr
+                      ? 'أدخل جميع قيم التكاليف والطاقات والطلبات لاستكمال الحل الأمثل.'
+                      : 'Fill in all supply, demand, penalty, and cost cells to solve.'
+                    : isAr
+                    ? 'تأكد من أن جميع الطاقات والطلبات والتكاليف وعقوبات النقص أعداد غير سالبة (≥ 0).'
                     : 'Ensure all supplies, demands, and costs are non-negative numbers.'}
                 </p>
               </div>
@@ -721,7 +755,9 @@ export const TransportationProductView: React.FC = () => {
                   </p>
                   <p className="text-2xl font-bold font-mono-num text-[#137333]">
                     {result.savingsAmount !== null
-                      ? `${result.savingsAmount} (${result.savingsPercent}%)`
+                      ? `${result.savingsAmount.toLocaleString('en-US', {
+                          maximumFractionDigits: 2,
+                        })} (${Number(result.savingsPercent ?? 0).toFixed(2)}%)`
                       : '—'}
                   </p>
                 </div>

@@ -448,13 +448,19 @@ export const ShiftSchedulingProductView: React.FC = () => {
                       <td key={idx} className="p-1.5">
                         <input
                           type="number"
-                          value={val}
+                          min={0}
+                          value={Number.isFinite(val) ? val : ''}
                           onChange={(e) => {
                             const next = need.slice();
-                            next[idx] = Number(e.target.value);
+                            const raw = e.target.value;
+                            next[idx] = raw.trim() === '' ? Number.NaN : Number(raw);
                             setNeed(next);
                           }}
-                          className="w-full py-1.5 px-2 text-center font-mono-num text-sm font-semibold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:border-[#122D4A] focus:outline-none"
+                          className={`w-full py-1.5 px-2 text-center font-mono-num text-sm font-semibold border focus:outline-none ${
+                            !Number.isFinite(val) || val < 0
+                              ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                              : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
+                          }`}
                         />
                       </td>
                     ))}
@@ -469,13 +475,18 @@ export const ShiftSchedulingProductView: React.FC = () => {
                           type="number"
                           min={0}
                           step="any"
-                          value={val}
+                          value={Number.isFinite(val) ? val : ''}
                           onChange={(e) => {
                             const next = dayCost.slice();
-                            next[idx] = Number(e.target.value);
+                            const raw = e.target.value;
+                            next[idx] = raw.trim() === '' ? Number.NaN : Number(raw);
                             setDayCost(next);
                           }}
-                          className="w-full py-1.5 px-2 text-center font-mono-num text-sm font-semibold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:border-[#122D4A] focus:outline-none"
+                          className={`w-full py-1.5 px-2 text-center font-mono-num text-sm font-semibold border focus:outline-none ${
+                            !Number.isFinite(val) || val < 0
+                              ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                              : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
+                          }`}
                         />
                       </td>
                     ))}
@@ -491,12 +502,22 @@ export const ShiftSchedulingProductView: React.FC = () => {
               <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
               <div className="text-sm">
                 <p className="font-bold mb-1">
-                  {isAr ? 'تعذر إيجاد حل ممكن' : 'No Feasible Solution Found'}
+                  {need.some((v) => !Number.isFinite(v)) || dayCost.some((v) => !Number.isFinite(v))
+                    ? isAr
+                      ? 'يرجى ملء جميع الحقول المطلوبة'
+                      : 'Please fill in all required fields.'
+                    : isAr
+                    ? 'تنبيه: البيانات المدخلة غير متسقة رياضياً'
+                    : 'No Feasible Solution Found'}
                 </p>
                 <p>
-                  {result.errorCode === 'INVALID_INPUT'
+                  {need.some((v) => !Number.isFinite(v)) || dayCost.some((v) => !Number.isFinite(v))
                     ? isAr
-                      ? 'المدخلات تحتوي على قيم سالبة أو غير صالحة. يرجى إدخال أعداد موجبة أو صفر.'
+                      ? 'أدخل جميع قيم الاحتياج اليومي وتكلفة اليوم لإيجاد الجدولة المثلى.'
+                      : 'Enter all daily staffing need and wage cost values to solve.'
+                    : result.errorCode === 'INVALID_INPUT'
+                    ? isAr
+                      ? 'المدخلات تحتوي على قيم سالبة أو غير صالحة. يرجى إدخال أعداد ≥ 0.'
                       : 'Inputs contain negative or invalid numbers. Please enter values >= 0.'
                     : isAr
                     ? `الحد الأقصى للعاملين (${parsedMaxStaff}) أقل من الحد الأدنى المطلوب لتغطية الاحتياج (${result.theoreticalLowerBound} عاملاً).`
@@ -629,10 +650,14 @@ export const ShiftSchedulingProductView: React.FC = () => {
                             {p.staffCount}
                           </td>
                           <td className="py-2.5 px-3 text-center font-mono-num text-[#4A5E73]">
-                            {p.weeklyWorkerCost}
+                            {p.weeklyWorkerCost.toLocaleString('en-US', {
+                              maximumFractionDigits: 2,
+                            })}
                           </td>
                           <td className="py-2.5 px-3 text-center font-mono-num font-semibold text-[#122D4A]">
-                            {p.patternTotalCost}
+                            {p.patternTotalCost.toLocaleString('en-US', {
+                              maximumFractionDigits: 2,
+                            })}
                           </td>
                         </tr>
                       ))}
@@ -647,7 +672,9 @@ export const ShiftSchedulingProductView: React.FC = () => {
                         </td>
                         <td className="py-2.5 px-3 text-center">—</td>
                         <td className="py-2.5 px-3 text-center font-mono-num bg-[#122D4A] text-white">
-                          {result.totalWeeklyCost}
+                          {result.totalWeeklyCost.toLocaleString('en-US', {
+                            maximumFractionDigits: 2,
+                          })}
                         </td>
                       </tr>
                       {/* Row 13: Actual Coverage */}

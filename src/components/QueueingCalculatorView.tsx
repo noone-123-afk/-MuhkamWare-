@@ -373,12 +373,16 @@ export const QueueingCalculatorView: React.FC = () => {
                   type="number"
                   min={0.01}
                   step="any"
-                  value={mmcInput.lambdaPerMin}
+                  value={Number.isFinite(mmcInput.lambdaPerMin) ? mmcInput.lambdaPerMin : ''}
                   onChange={(e) =>
-                    setMmcInput((p) => ({ ...p, lambdaPerMin: Number(e.target.value) }))
+                    setMmcInput((p) => ({
+                      ...p,
+                      lambdaPerMin:
+                        e.target.value.trim() === '' ? Number.NaN : Number(e.target.value),
+                    }))
                   }
                   className={`w-full px-3 py-2 text-sm font-mono-num font-bold border ${
-                    mmcInput.lambdaPerMin <= 0
+                    !Number.isFinite(mmcInput.lambdaPerMin) || mmcInput.lambdaPerMin <= 0
                       ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
                       : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
                   }`}
@@ -393,12 +397,16 @@ export const QueueingCalculatorView: React.FC = () => {
                   type="number"
                   min={0.1}
                   step="any"
-                  value={mmcInput.serviceTimeMin}
+                  value={Number.isFinite(mmcInput.serviceTimeMin) ? mmcInput.serviceTimeMin : ''}
                   onChange={(e) =>
-                    setMmcInput((p) => ({ ...p, serviceTimeMin: Number(e.target.value) }))
+                    setMmcInput((p) => ({
+                      ...p,
+                      serviceTimeMin:
+                        e.target.value.trim() === '' ? Number.NaN : Number(e.target.value),
+                    }))
                   }
                   className={`w-full px-3 py-2 text-sm font-mono-num font-bold border ${
-                    mmcInput.serviceTimeMin <= 0
+                    !Number.isFinite(mmcInput.serviceTimeMin) || mmcInput.serviceTimeMin <= 0
                       ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
                       : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
                   }`}
@@ -414,12 +422,22 @@ export const QueueingCalculatorView: React.FC = () => {
                   min={1}
                   max={99.9}
                   step="any"
-                  value={Number((mmcInput.targetSL * 100).toFixed(1))}
+                  value={
+                    Number.isFinite(mmcInput.targetSL)
+                      ? Number((mmcInput.targetSL * 100).toFixed(1))
+                      : ''
+                  }
                   onChange={(e) =>
-                    setMmcInput((p) => ({ ...p, targetSL: Number(e.target.value) / 100 }))
+                    setMmcInput((p) => ({
+                      ...p,
+                      targetSL:
+                        e.target.value.trim() === '' ? Number.NaN : Number(e.target.value) / 100,
+                    }))
                   }
                   className={`w-full px-3 py-2 text-sm font-mono-num font-bold border ${
-                    mmcInput.targetSL <= 0 || mmcInput.targetSL >= 1
+                    !Number.isFinite(mmcInput.targetSL) ||
+                    mmcInput.targetSL <= 0 ||
+                    mmcInput.targetSL >= 1
                       ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
                       : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
                   }`}
@@ -434,15 +452,20 @@ export const QueueingCalculatorView: React.FC = () => {
                   type="number"
                   min={0}
                   step="1"
-                  value={Math.round(mmcInput.targetTimeMin * 60)}
+                  value={
+                    Number.isFinite(mmcInput.targetTimeMin)
+                      ? Math.round(mmcInput.targetTimeMin * 60)
+                      : ''
+                  }
                   onChange={(e) =>
                     setMmcInput((p) => ({
                       ...p,
-                      targetTimeMin: Number(e.target.value) / 60,
+                      targetTimeMin:
+                        e.target.value.trim() === '' ? Number.NaN : Number(e.target.value) / 60,
                     }))
                   }
                   className={`w-full px-3 py-2 text-sm font-mono-num font-bold border ${
-                    mmcInput.targetTimeMin < 0
+                    !Number.isFinite(mmcInput.targetTimeMin) || mmcInput.targetTimeMin < 0
                       ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
                       : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
                   }`}
@@ -458,15 +481,22 @@ export const QueueingCalculatorView: React.FC = () => {
                   min={0}
                   max={95}
                   step="1"
-                  value={Math.round(mmcInput.shrinkage * 100)}
+                  value={
+                    Number.isFinite(mmcInput.shrinkage)
+                      ? Math.round(mmcInput.shrinkage * 100)
+                      : ''
+                  }
                   onChange={(e) =>
                     setMmcInput((p) => ({
                       ...p,
-                      shrinkage: Number(e.target.value) / 100,
+                      shrinkage:
+                        e.target.value.trim() === '' ? Number.NaN : Number(e.target.value) / 100,
                     }))
                   }
                   className={`w-full px-3 py-2 text-sm font-mono-num font-bold border ${
-                    mmcInput.shrinkage < 0 || mmcInput.shrinkage >= 1
+                    !Number.isFinite(mmcInput.shrinkage) ||
+                    mmcInput.shrinkage < 0 ||
+                    mmcInput.shrinkage >= 1
                       ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
                       : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
                   }`}
@@ -480,18 +510,34 @@ export const QueueingCalculatorView: React.FC = () => {
               <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
               <div className="text-sm">
                 <p className="font-bold">
-                  {mmcResult.errorCode === 'TARGET_UNREACHABLE_100'
+                  {!Number.isFinite(mmcInput.lambdaPerMin) ||
+                  !Number.isFinite(mmcInput.serviceTimeMin) ||
+                  !Number.isFinite(mmcInput.targetSL) ||
+                  !Number.isFinite(mmcInput.targetTimeMin) ||
+                  !Number.isFinite(mmcInput.shrinkage)
                     ? isAr
-                      ? 'هدف 100% مستحيل رياضياً في نماذج الصفوف'
+                      ? 'يرجى ملء جميع الحقول المطلوبة'
+                      : 'Please fill in all required fields.'
+                    : mmcResult.errorCode === 'TARGET_UNREACHABLE_100'
+                    ? isAr
+                      ? 'تنبيه: البيانات المدخلة غير متسقة رياضياً — هدف 100% مستحيل في نماذج الصفوف'
                       : '100% Service Level Target Is Mathematically Unreachable'
                     : isAr
-                    ? 'مدخلات غير صالحة'
+                    ? 'تنبيه: البيانات المدخلة غير متسقة رياضياً'
                     : 'Invalid Input Parameters'}
                 </p>
                 <p>
-                  {isAr
-                    ? 'اضبط مستوى الخدمة المستهدف أقل من 100% (مثلاً 80% أو 95%) وتأكد من أن التغيب < 100%.'
-                    : 'Set Target Service Level strictly below 100% (e.g., 80% or 95%) and Shrinkage < 100%.'}
+                  {!Number.isFinite(mmcInput.lambdaPerMin) ||
+                  !Number.isFinite(mmcInput.serviceTimeMin) ||
+                  !Number.isFinite(mmcInput.targetSL) ||
+                  !Number.isFinite(mmcInput.targetTimeMin) ||
+                  !Number.isFinite(mmcInput.shrinkage)
+                    ? isAr
+                      ? 'أدخل جميع القيم المطلوبة لاستئناف الحسابات.'
+                      : 'Enter all required parameters to resume calculations.'
+                    : isAr
+                    ? 'تأكد من أن معدل الوصول والخدمة > 0، ومستوى الخدمة < 100%، وزمن الانتظار ≥ 0، والتغيب < 100%.'
+                    : 'Ensure rates > 0, Target Service Level < 100%, Target Wait >= 0, and Shrinkage < 100%.'}
                 </p>
               </div>
             </div>
@@ -684,11 +730,18 @@ export const QueueingCalculatorView: React.FC = () => {
                   type="number"
                   min={0}
                   step="any"
-                  value={mm1Input.lambda}
+                  value={Number.isFinite(mm1Input.lambda) ? mm1Input.lambda : ''}
                   onChange={(e) =>
-                    setMm1Input((p) => ({ ...p, lambda: Number(e.target.value) }))
+                    setMm1Input((p) => ({
+                      ...p,
+                      lambda: e.target.value.trim() === '' ? Number.NaN : Number(e.target.value),
+                    }))
                   }
-                  className="w-full px-3 py-2 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+                  className={`w-full px-3 py-2 text-sm font-mono-num font-bold border ${
+                    !Number.isFinite(mm1Input.lambda) || mm1Input.lambda < 0
+                      ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                      : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
+                  }`}
                 />
               </div>
 
@@ -700,23 +753,50 @@ export const QueueingCalculatorView: React.FC = () => {
                   type="number"
                   min={0.01}
                   step="any"
-                  value={mm1Input.mu}
+                  value={Number.isFinite(mm1Input.mu) ? mm1Input.mu : ''}
                   onChange={(e) =>
-                    setMm1Input((p) => ({ ...p, mu: Number(e.target.value) }))
+                    setMm1Input((p) => ({
+                      ...p,
+                      mu: e.target.value.trim() === '' ? Number.NaN : Number(e.target.value),
+                    }))
                   }
-                  className="w-full px-3 py-2 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+                  className={`w-full px-3 py-2 text-sm font-mono-num font-bold border ${
+                    !Number.isFinite(mm1Input.mu) || mm1Input.mu <= 0
+                      ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                      : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
+                  }`}
                 />
               </div>
             </div>
           </section>
 
-          {!mm1Result.stable ? (
+          {!mm1Result.valid ? (
+            <div className="bg-[#FCE8E6] border border-[#F2B8B5] p-6 flex items-start gap-3 text-[#C5221F]">
+              <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
+              <div className="text-sm">
+                <p className="font-bold">
+                  {!Number.isFinite(mm1Input.lambda) || !Number.isFinite(mm1Input.mu)
+                    ? isAr
+                      ? 'يرجى ملء جميع الحقول المطلوبة'
+                      : 'Please fill in all required fields.'
+                    : isAr
+                    ? 'تنبيه: البيانات المدخلة غير متسقة رياضياً'
+                    : 'Invalid Queue Parameters'}
+                </p>
+                <p>
+                  {isAr
+                    ? 'يجب أن يكون معدل الوصول λ ≥ 0 ومعدل الخدمة μ > 0 بقيم رقمية صحيحة.'
+                    : 'Arrival rate λ must be ≥ 0 and service rate μ must be > 0.'}
+                </p>
+              </div>
+            </div>
+          ) : !mm1Result.stable ? (
             <div className="bg-[#FCE8E6] border border-[#F2B8B5] p-6 flex items-start gap-3 text-[#C5221F]">
               <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
               <div className="text-sm">
                 <p className="font-bold">
                   {isAr
-                    ? `نظام غير مستقر (ρ = ${(mm1Result.rho * 100).toFixed(1)}%)`
+                    ? `تنبيه: البيانات المدخلة غير متسقة رياضياً — نظام غير مستقر (ρ = ${(mm1Result.rho * 100).toFixed(1)}%)`
                     : `Unstable Queue (ρ = ${(mm1Result.rho * 100).toFixed(1)}%)`}
                 </p>
                 <p>
@@ -789,9 +869,15 @@ export const QueueingCalculatorView: React.FC = () => {
               <input
                 type="number"
                 min={1}
-                value={revAgents}
-                onChange={(e) => setRevAgents(Number(e.target.value))}
-                className="w-full px-3 py-2 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+                value={Number.isFinite(revAgents) ? revAgents : ''}
+                onChange={(e) =>
+                  setRevAgents(e.target.value.trim() === '' ? Number.NaN : Number(e.target.value))
+                }
+                className={`w-full px-3 py-2 text-sm font-mono-num font-bold border ${
+                  !Number.isFinite(revAgents) || revAgents < 1
+                    ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                    : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
+                }`}
               />
             </div>
             <div>
@@ -802,9 +888,15 @@ export const QueueingCalculatorView: React.FC = () => {
                 type="number"
                 min={0.1}
                 step="any"
-                value={revServiceMin}
-                onChange={(e) => setRevServiceMin(Number(e.target.value))}
-                className="w-full px-3 py-2 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+                value={Number.isFinite(revServiceMin) ? revServiceMin : ''}
+                onChange={(e) =>
+                  setRevServiceMin(e.target.value.trim() === '' ? Number.NaN : Number(e.target.value))
+                }
+                className={`w-full px-3 py-2 text-sm font-mono-num font-bold border ${
+                  !Number.isFinite(revServiceMin) || revServiceMin <= 0
+                    ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                    : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
+                }`}
               />
             </div>
             <div>
@@ -813,27 +905,62 @@ export const QueueingCalculatorView: React.FC = () => {
               </label>
               <input
                 type="number"
-                min={0.01}
+                min={0}
                 step="any"
-                value={revMaxWaitMin}
-                onChange={(e) => setRevMaxWaitMin(Number(e.target.value))}
-                className="w-full px-3 py-2 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+                value={Number.isFinite(revMaxWaitMin) ? revMaxWaitMin : ''}
+                onChange={(e) =>
+                  setRevMaxWaitMin(e.target.value.trim() === '' ? Number.NaN : Number(e.target.value))
+                }
+                className={`w-full px-3 py-2 text-sm font-mono-num font-bold border ${
+                  !Number.isFinite(revMaxWaitMin) || revMaxWaitMin < 0
+                    ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                    : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
+                }`}
               />
             </div>
           </div>
 
-          <div className="bg-[#F4F2EC] border border-[#E3E0D8] p-6 max-w-2xl">
-            <p className="text-xs text-[#5A6B7C] mb-1">
-              {isAr ? 'أقصى معدل وصول مستدام:' : 'Maximum Sustainable Arrival Rate:'}
-            </p>
-            <p className="text-3xl font-bold font-mono-num text-[#122D4A]">
-              {maxArrivalPerMin.toFixed(3)}{' '}
-              <span className="text-sm font-normal text-[#4A5E73]">
-                {isAr ? 'عميل / دقيقة' : 'customers / min'} (
-                {(maxArrivalPerMin * 60).toFixed(1)} {isAr ? 'عميل / ساعة' : '/ hour'})
-              </span>
-            </p>
-          </div>
+          {!Number.isFinite(revAgents) ||
+          !Number.isFinite(revServiceMin) ||
+          !Number.isFinite(revMaxWaitMin) ||
+          revAgents < 1 ||
+          revServiceMin <= 0 ||
+          revMaxWaitMin < 0 ? (
+            <div className="bg-[#FCE8E6] border border-[#F2B8B5] p-5 flex items-start gap-3 text-[#C5221F] max-w-2xl">
+              <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
+              <div className="text-sm">
+                <p className="font-bold">
+                  {!Number.isFinite(revAgents) ||
+                  !Number.isFinite(revServiceMin) ||
+                  !Number.isFinite(revMaxWaitMin)
+                    ? isAr
+                      ? 'يرجى ملء جميع الحقول المطلوبة'
+                      : 'Please fill in all required fields.'
+                    : isAr
+                    ? 'تنبيه: البيانات المدخلة غير متسقة رياضياً'
+                    : 'Invalid Capacity Parameters'}
+                </p>
+                <p>
+                  {isAr
+                    ? 'تأكد أن عدد الموظفين c ≥ 1، وزمن الخدمة > 0، وزمن الانتظار المقبول ≥ 0.'
+                    : 'Ensure agents c ≥ 1, service time > 0, and max wait ≥ 0.'}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="bg-[#F4F2EC] border border-[#E3E0D8] p-6 max-w-2xl">
+              <p className="text-xs text-[#5A6B7C] mb-1">
+                {isAr ? 'أقصى معدل وصول مستدام:' : 'Maximum Sustainable Arrival Rate:'}
+              </p>
+              <p className="text-3xl font-bold font-mono-num text-[#122D4A]">
+                {maxArrivalPerMin.toFixed(3)}{' '}
+                <span className="text-sm font-normal text-[#4A5E73]">
+                  {isAr ? 'عميل / دقيقة' : 'customers / min'} (
+                  {(maxArrivalPerMin * 60).toFixed(1)} {isAr ? 'عميل / ساعة' : '/ hour'})
+                </span>
+              </p>
+            </div>
+          )}
         </section>
       )}
 

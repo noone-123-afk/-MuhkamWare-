@@ -131,6 +131,41 @@
       border: 1px solid #122d4a;
       cursor: pointer;
     }
+
+    .base-plan-error {
+      width: 100%;
+      margin: 0.4rem 0 0;
+      padding: 0.55rem 0.75rem;
+      background: #fce8e6;
+      border: 1px solid #f2b8b5;
+      color: #c5221f;
+      font-size: 0.82rem;
+      font-weight: 700;
+      display: none;
+    }
+
+    @media (max-width: 768px) {
+      .topbar {
+        padding: 0.75rem 1rem;
+      }
+
+      .topbar-inner {
+        gap: 0.75rem;
+      }
+
+      .container {
+        padding: 1.25rem 1rem 2.5rem;
+      }
+
+      .base-plan-card {
+        padding: 1rem;
+        align-items: stretch;
+      }
+
+      .btn-sync {
+        width: 100%;
+      }
+    }
   </style>
 </head>
 <body>
@@ -180,6 +215,7 @@
           تصدير تقرير التدقيق (PDF)
         </button>
       </div>
+      <p id="basePlanError" class="base-plan-error" role="alert"></p>
     </section>
 
     <!-- حاوية تركيب الوحدة المعيارية -->
@@ -201,11 +237,33 @@
         enableTradeoff: true
       });
 
+      var baseInputEl = document.getElementById('basePlanCostInput');
+      var baseErrEl = document.getElementById('basePlanError');
+
       document.getElementById('pushBasePlanBtn').addEventListener('click', function () {
-        var costVal = Number(document.getElementById('basePlanCostInput').value);
-        if (Number.isFinite(costVal) && costVal > 0) {
-          controller.setBaselineCost(costVal);
+        var raw = String(baseInputEl.value || '').trim();
+        var costVal = Number(raw);
+        if (!raw) {
+          baseErrEl.textContent = 'يرجى ملء جميع الحقول المطلوبة';
+          baseErrEl.style.display = 'block';
+          baseInputEl.style.borderColor = '#c5221f';
+          baseInputEl.style.background = '#fce8e6';
+          baseInputEl.style.color = '#c5221f';
+          return;
         }
+        if (!Number.isFinite(costVal) || costVal <= 0) {
+          baseErrEl.textContent = 'تنبيه: البيانات المدخلة غير متسقة رياضياً — يجب أن تكون التكلفة الأساسية أكبر من الصفر.';
+          baseErrEl.style.display = 'block';
+          baseInputEl.style.borderColor = '#c5221f';
+          baseInputEl.style.background = '#fce8e6';
+          baseInputEl.style.color = '#c5221f';
+          return;
+        }
+        baseErrEl.style.display = 'none';
+        baseInputEl.style.borderColor = '#d3e0ee';
+        baseInputEl.style.background = '#eef4fb';
+        baseInputEl.style.color = '#0b5394';
+        controller.setBaselineCost(costVal);
       });
 
       document.getElementById('exportGreenIePdfBtn').addEventListener('click', function () {

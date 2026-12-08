@@ -53,7 +53,8 @@
       '.gie-table tr.gie-opt-b { background: #f2faf4; }',
       '.gie-rec-banner { margin-top: 1rem; padding: 0.95rem 1.1rem; background: #e6f4ea; border: 1px solid #9cd4ac; color: #137333; font-size: 0.9rem; font-weight: 700; display: flex; align-items: flex-start; gap: 0.6rem; }',
       '.gie-err-banner { margin-top: 0.85rem; padding: 0.85rem 1rem; background: #fce8e6; border: 1px solid #f2b8b5; color: #c5221f; font-size: 0.86rem; font-weight: 700; }',
-      '.gie-hidden { display: none !important; }'
+      '.gie-hidden { display: none !important; }',
+      '@media (max-width: 768px) { .gie-wrap { padding: 1rem; } .gie-section { padding: 0.9rem; } .gie-toggles { width: 100%; } .gie-toggle-label { width: 100%; } }'
     ].join('\n');
 
     var styleEl = document.createElement('style');
@@ -313,7 +314,10 @@
 
       var total = (!badD && !badF) ? computeTransportEmissions(d, f) : null;
       if (total === null) {
-        carbonErrEl.textContent = 'تنبيه: يرجى إدخال مسافة وعامل انبعاث غير سالبين وصحيحين رقمياً.';
+        var emptyCarbon = distanceEl.value.trim() === '' || factorEl.value.trim() === '';
+        carbonErrEl.textContent = emptyCarbon
+          ? 'يرجى ملء جميع الحقول المطلوبة'
+          : 'تنبيه: البيانات المدخلة غير متسقة رياضياً — يرجى إدخال مسافة وعامل انبعاث غير سالبين.';
         carbonErrEl.classList.remove('gie-hidden');
         totalCo2KgEl.textContent = '—';
         totalCo2TonEl.textContent = '—';
@@ -345,7 +349,14 @@
       co2DecPctEl.classList.toggle('gie-err', badDec);
 
       if (badCA || badEA || badInc || badDec) {
-        tradeoffErrEl.textContent = 'تنبيه: يرجى التأكد من إدخال قيم رقمية صحيحة (التكلفة والانبعاثات > 0، ونسبة خفض الانبعاثات بين 0% و 100%).';
+        var emptyTradeoff =
+          costAEl.value.trim() === '' ||
+          co2AEl.value.trim() === '' ||
+          costIncPctEl.value.trim() === '' ||
+          co2DecPctEl.value.trim() === '';
+        tradeoffErrEl.textContent = emptyTradeoff
+          ? 'يرجى ملء جميع الحقول المطلوبة'
+          : 'تنبيه: البيانات المدخلة غير متسقة رياضياً — التكلفة والانبعاثات يجب أن تكون > 0، ونسبة خفض الانبعاثات بين 0% و 100%.';
         tradeoffErrEl.classList.remove('gie-hidden');
         recBoxEl.classList.add('gie-hidden');
         costBCell.textContent = '—';

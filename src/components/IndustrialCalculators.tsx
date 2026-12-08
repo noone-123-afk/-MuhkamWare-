@@ -438,43 +438,63 @@ export const OeeCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
 
       <VVCertificateStrip toolId="oee" />
 
-      {(plannedMin <= 0 ||
-        downtimeMin < 0 ||
-        downtimeMin >= plannedMin ||
-        idealCycleSec <= 0 ||
-        totalUnits < 0 ||
-        goodUnits < 0 ||
-        goodUnits > totalUnits) && (
-        <div
-          role="alert"
-          className="bg-[#FCE8E6] border border-[#F5C2C0] px-4 py-2.5 text-xs text-[#C5221F] flex items-start gap-2"
-        >
-          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-          <div className="space-y-0.5 font-medium">
-            {(plannedMin <= 0 || downtimeMin < 0 || downtimeMin >= plannedMin) && (
-              <div>
-                {isAr
-                  ? 'قيد التوافرية: يجب أن يكون الوقت المخطط > 0 والتوقفات غير سالبة وأقل من الوقت المخطط.'
-                  : 'Availability Constraint: Planned Time must be > 0 and 0 <= Downtime < Planned Time.'}
-              </div>
-            )}
-            {idealCycleSec <= 0 && (
-              <div>
-                {isAr
-                  ? 'قيد الأداء: الزمن المثالي للدورة يجب أن يكون موجباً (> 0 ثانية).'
-                  : 'Performance Constraint: Ideal Cycle Time must be > 0 seconds.'}
-              </div>
-            )}
-            {(totalUnits < 0 || goodUnits < 0 || goodUnits > totalUnits) && (
-              <div>
-                {isAr
-                  ? 'قيد الجودة: الوحدات السليمة يجب أن تكون غير سالبة وألا تتجاوز إجمالي الوحدات المنتجة.'
-                  : 'Quality Constraint: Good Units must be >= 0 and cannot exceed Total Units.'}
-              </div>
-            )}
+      {(() => {
+        const hasEmptyOee =
+          !Number.isFinite(plannedMin) ||
+          !Number.isFinite(downtimeMin) ||
+          !Number.isFinite(idealCycleSec) ||
+          !Number.isFinite(totalUnits) ||
+          !Number.isFinite(goodUnits);
+        const isOeeBad =
+          hasEmptyOee ||
+          plannedMin <= 0 ||
+          downtimeMin < 0 ||
+          downtimeMin >= plannedMin ||
+          idealCycleSec <= 0 ||
+          totalUnits < 0 ||
+          goodUnits < 0 ||
+          goodUnits > totalUnits;
+        if (!isOeeBad) return null;
+        return (
+          <div
+            role="alert"
+            className="bg-[#FCE8E6] border border-[#F5C2C0] px-4 py-2.5 text-xs text-[#C5221F] flex items-start gap-2"
+          >
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <div className="space-y-0.5 font-medium">
+              {hasEmptyOee ? (
+                <div>
+                  {isAr ? 'يرجى ملء جميع الحقول المطلوبة' : 'Please fill in all required fields.'}
+                </div>
+              ) : (
+                <>
+                  {(plannedMin <= 0 || downtimeMin < 0 || downtimeMin >= plannedMin) && (
+                    <div>
+                      {isAr
+                        ? 'تنبيه: البيانات المدخلة غير متسقة رياضياً — يجب أن يكون الوقت المخطط > 0 والتوقفات ≥ 0 وأقل من الوقت المخطط.'
+                        : 'Availability Constraint: Planned Time must be > 0 and 0 <= Downtime < Planned Time.'}
+                    </div>
+                  )}
+                  {idealCycleSec <= 0 && (
+                    <div>
+                      {isAr
+                        ? 'تنبيه: البيانات المدخلة غير متسقة رياضياً — الزمن المثالي للدورة يجب أن يكون > 0 ثانية.'
+                        : 'Performance Constraint: Ideal Cycle Time must be > 0 seconds.'}
+                    </div>
+                  )}
+                  {(totalUnits < 0 || goodUnits < 0 || goodUnits > totalUnits) && (
+                    <div>
+                      {isAr
+                        ? 'تنبيه: البيانات المدخلة غير متسقة رياضياً — الوحدات السليمة يجب أن تكون ≥ 0 ولا تتجاوز إجمالي الوحدات.'
+                        : 'Quality Constraint: Good Units must be >= 0 and cannot exceed Total Units.'}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Inputs (#EEF4FB editable style) */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
@@ -485,10 +505,12 @@ export const OeeCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
           <input
             type="number"
             min={1}
-            value={plannedMin}
-            onChange={(e) => setPlannedMin(Number(e.target.value))}
+            value={Number.isFinite(plannedMin) ? plannedMin : ''}
+            onChange={(e) =>
+              setPlannedMin(e.target.value.trim() === '' ? Number.NaN : Number(e.target.value))
+            }
             className={`w-full px-2.5 py-1.5 text-sm font-mono-num font-bold border focus:outline-none ${
-              plannedMin <= 0
+              !Number.isFinite(plannedMin) || plannedMin <= 0
                 ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
                 : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
             }`}
@@ -502,10 +524,14 @@ export const OeeCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
           <input
             type="number"
             min={0}
-            value={downtimeMin}
-            onChange={(e) => setDowntimeMin(Number(e.target.value))}
+            value={Number.isFinite(downtimeMin) ? downtimeMin : ''}
+            onChange={(e) =>
+              setDowntimeMin(e.target.value.trim() === '' ? Number.NaN : Number(e.target.value))
+            }
             className={`w-full px-2.5 py-1.5 text-sm font-mono-num font-bold border focus:outline-none ${
-              downtimeMin < 0 || downtimeMin >= plannedMin
+              !Number.isFinite(downtimeMin) ||
+              downtimeMin < 0 ||
+              (Number.isFinite(plannedMin) && downtimeMin >= plannedMin)
                 ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
                 : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
             }`}
@@ -520,10 +546,12 @@ export const OeeCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
             type="number"
             min={0.1}
             step={0.5}
-            value={idealCycleSec}
-            onChange={(e) => setIdealCycleSec(Number(e.target.value))}
+            value={Number.isFinite(idealCycleSec) ? idealCycleSec : ''}
+            onChange={(e) =>
+              setIdealCycleSec(e.target.value.trim() === '' ? Number.NaN : Number(e.target.value))
+            }
             className={`w-full px-2.5 py-1.5 text-sm font-mono-num font-bold border focus:outline-none ${
-              idealCycleSec <= 0
+              !Number.isFinite(idealCycleSec) || idealCycleSec <= 0
                 ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
                 : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
             }`}
@@ -537,10 +565,12 @@ export const OeeCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
           <input
             type="number"
             min={0}
-            value={totalUnits}
-            onChange={(e) => setTotalUnits(Number(e.target.value))}
+            value={Number.isFinite(totalUnits) ? totalUnits : ''}
+            onChange={(e) =>
+              setTotalUnits(e.target.value.trim() === '' ? Number.NaN : Number(e.target.value))
+            }
             className={`w-full px-2.5 py-1.5 text-sm font-mono-num font-bold border focus:outline-none ${
-              totalUnits < 0
+              !Number.isFinite(totalUnits) || totalUnits < 0
                 ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
                 : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
             }`}
@@ -554,10 +584,14 @@ export const OeeCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
           <input
             type="number"
             min={0}
-            value={goodUnits}
-            onChange={(e) => setGoodUnits(Number(e.target.value))}
+            value={Number.isFinite(goodUnits) ? goodUnits : ''}
+            onChange={(e) =>
+              setGoodUnits(e.target.value.trim() === '' ? Number.NaN : Number(e.target.value))
+            }
             className={`w-full px-2.5 py-1.5 text-sm font-mono-num font-bold border focus:outline-none ${
-              goodUnits < 0 || goodUnits > totalUnits
+              !Number.isFinite(goodUnits) ||
+              goodUnits < 0 ||
+              (Number.isFinite(totalUnits) && goodUnits > totalUnits)
                 ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
                 : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
             }`}
@@ -565,8 +599,21 @@ export const OeeCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
         </label>
       </div>
 
-      {/* Outputs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {Number.isFinite(plannedMin) &&
+        Number.isFinite(downtimeMin) &&
+        Number.isFinite(idealCycleSec) &&
+        Number.isFinite(totalUnits) &&
+        Number.isFinite(goodUnits) &&
+        plannedMin > 0 &&
+        downtimeMin >= 0 &&
+        downtimeMin < plannedMin &&
+        idealCycleSec > 0 &&
+        totalUnits >= 0 &&
+        goodUnits >= 0 &&
+        goodUnits <= totalUnits && (
+          <>
+            {/* Outputs */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-white border border-[#E3E0D8] p-4">
           <span className="block text-[11px] text-[#5A6B7C]">
             {isAr ? 'التوافر (Availability)' : 'Availability'}
@@ -717,6 +764,8 @@ export const OeeCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
           OEE = Availability × Performance × Quality
         </code>
       </div>
+          </>
+        )}
     </div>
   );
 };
@@ -851,23 +900,39 @@ export const EoqCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
 
       <VVCertificateStrip toolId="eoq" />
 
-      {(annualDemand <= 0 ||
-        orderCost <= 0 ||
-        holdingCost <= 0 ||
-        leadTimeDays < 0 ||
-        dailyStdDev < 0) && (
-        <div
-          role="alert"
-          className="bg-[#FCE8E6] border border-[#F5C2C0] px-4 py-2.5 text-xs text-[#C5221F] flex items-start gap-2 font-medium"
-        >
-          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-          <span>
-            {isAr
-              ? 'تنبيه المدخلات الهندسية: الطلب السنوي (D) وتكلفة الطلب (S) وتكلفة التخزين (H) يجب أن تكون > 0، ومهلة التوريد والانحراف المعياري غير سالبين.'
-              : 'Input Validation Error: Annual Demand (D), Order Cost (S), and Holding Cost (H) must be > 0; Lead Time and Std Dev must be >= 0.'}
-          </span>
-        </div>
-      )}
+      {(() => {
+        const hasEmptyEoq =
+          !Number.isFinite(annualDemand) ||
+          !Number.isFinite(orderCost) ||
+          !Number.isFinite(holdingCost) ||
+          !Number.isFinite(leadTimeDays) ||
+          !Number.isFinite(dailyStdDev);
+        const isEoqBad =
+          hasEmptyEoq ||
+          annualDemand <= 0 ||
+          orderCost <= 0 ||
+          holdingCost <= 0 ||
+          leadTimeDays < 0 ||
+          dailyStdDev < 0;
+        if (!isEoqBad) return null;
+        return (
+          <div
+            role="alert"
+            className="bg-[#FCE8E6] border border-[#F5C2C0] px-4 py-2.5 text-xs text-[#C5221F] flex items-start gap-2 font-medium"
+          >
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>
+              {hasEmptyEoq
+                ? isAr
+                  ? 'يرجى ملء جميع الحقول المطلوبة'
+                  : 'Please fill in all required fields.'
+                : isAr
+                ? 'تنبيه: البيانات المدخلة غير متسقة رياضياً — الطلب (D) وتكلفة الطلب (S) وتكلفة التخزين (H) يجب أن تكون > 0، ومهلة التوريد والانحراف المعياري ≥ 0.'
+                : 'Input Validation Error: Annual Demand (D), Order Cost (S), and Holding Cost (H) must be > 0; Lead Time and Std Dev must be >= 0.'}
+            </span>
+          </div>
+        );
+      })()}
 
       {/* Inputs */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
@@ -878,10 +943,12 @@ export const EoqCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
           <input
             type="number"
             min={1}
-            value={annualDemand}
-            onChange={(e) => setAnnualDemand(Number(e.target.value))}
+            value={Number.isFinite(annualDemand) ? annualDemand : ''}
+            onChange={(e) =>
+              setAnnualDemand(e.target.value.trim() === '' ? Number.NaN : Number(e.target.value))
+            }
             className={`w-full px-2 py-1.5 text-sm font-mono-num font-bold border ${
-              annualDemand <= 0
+              !Number.isFinite(annualDemand) || annualDemand <= 0
                 ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
                 : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
             }`}
@@ -896,10 +963,12 @@ export const EoqCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
             type="number"
             min={0.1}
             step="any"
-            value={orderCost}
-            onChange={(e) => setOrderCost(Number(e.target.value))}
+            value={Number.isFinite(orderCost) ? orderCost : ''}
+            onChange={(e) =>
+              setOrderCost(e.target.value.trim() === '' ? Number.NaN : Number(e.target.value))
+            }
             className={`w-full px-2 py-1.5 text-sm font-mono-num font-bold border ${
-              orderCost <= 0
+              !Number.isFinite(orderCost) || orderCost <= 0
                 ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
                 : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
             }`}
@@ -914,10 +983,12 @@ export const EoqCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
             type="number"
             min={0.1}
             step="any"
-            value={holdingCost}
-            onChange={(e) => setHoldingCost(Number(e.target.value))}
+            value={Number.isFinite(holdingCost) ? holdingCost : ''}
+            onChange={(e) =>
+              setHoldingCost(e.target.value.trim() === '' ? Number.NaN : Number(e.target.value))
+            }
             className={`w-full px-2 py-1.5 text-sm font-mono-num font-bold border ${
-              holdingCost <= 0
+              !Number.isFinite(holdingCost) || holdingCost <= 0
                 ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
                 : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
             }`}
@@ -931,10 +1002,12 @@ export const EoqCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
           <input
             type="number"
             min={0}
-            value={leadTimeDays}
-            onChange={(e) => setLeadTimeDays(Number(e.target.value))}
+            value={Number.isFinite(leadTimeDays) ? leadTimeDays : ''}
+            onChange={(e) =>
+              setLeadTimeDays(e.target.value.trim() === '' ? Number.NaN : Number(e.target.value))
+            }
             className={`w-full px-2 py-1.5 text-sm font-mono-num font-bold border ${
-              leadTimeDays < 0
+              !Number.isFinite(leadTimeDays) || leadTimeDays < 0
                 ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
                 : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
             }`}
@@ -949,10 +1022,12 @@ export const EoqCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
             type="number"
             min={0}
             step="any"
-            value={dailyStdDev}
-            onChange={(e) => setDailyStdDev(Number(e.target.value))}
+            value={Number.isFinite(dailyStdDev) ? dailyStdDev : ''}
+            onChange={(e) =>
+              setDailyStdDev(e.target.value.trim() === '' ? Number.NaN : Number(e.target.value))
+            }
             className={`w-full px-2 py-1.5 text-sm font-mono-num font-bold border ${
-              dailyStdDev < 0
+              !Number.isFinite(dailyStdDev) || dailyStdDev < 0
                 ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
                 : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
             }`}
@@ -975,8 +1050,19 @@ export const EoqCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
         </label>
       </div>
 
-      {/* Outputs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {Number.isFinite(annualDemand) &&
+        Number.isFinite(orderCost) &&
+        Number.isFinite(holdingCost) &&
+        Number.isFinite(leadTimeDays) &&
+        Number.isFinite(dailyStdDev) &&
+        annualDemand > 0 &&
+        orderCost > 0 &&
+        holdingCost > 0 &&
+        leadTimeDays >= 0 &&
+        dailyStdDev >= 0 && (
+          <>
+            {/* Outputs */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-[#FFF8E1] border border-[#E6C770] p-4">
           <span className="block text-[11px] font-semibold text-[#7A5B11]">
             {isAr ? 'الكمية الاقتصادية EOQ' : 'Optimal Order (EOQ)'}
@@ -1068,6 +1154,8 @@ export const EoqCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
           EOQ = √(2DS / H) | ROP = d̄·L + Z·σ·√L
         </code>
       </div>
+          </>
+        )}
     </div>
   );
 };
@@ -1171,23 +1259,38 @@ export const ReliabilityCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
 
       <VVCertificateStrip toolId="mtbf" />
 
-      {(horizonHours <= 0 ||
-        failures <= 0 ||
-        repairHours < 0 ||
-        repairHours >= horizonHours ||
-        missionHours < 0) && (
-        <div
-          role="alert"
-          className="bg-[#FCE8E6] border border-[#F5C2C0] px-4 py-2.5 text-xs text-[#C5221F] flex items-start gap-2 font-medium"
-        >
-          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-          <span>
-            {isAr
-              ? 'تنبيه التحقق الهندسي: يجب أن يكون إجمالي الساعات > 0، عدد الأعطال ≥ 1، وساعات الإصلاح غير سالبة وأقل من أفق التشغيل، وزمن المهمة ≥ 0.'
-              : 'Reliability Validation Error: Horizon > 0, Failures >= 1, 0 <= Repair Hours < Horizon, and Mission Time >= 0.'}
-          </span>
-        </div>
-      )}
+      {(() => {
+        const hasEmptyRel =
+          !Number.isFinite(horizonHours) ||
+          !Number.isFinite(failures) ||
+          !Number.isFinite(repairHours) ||
+          !Number.isFinite(missionHours);
+        const isRelBad =
+          hasEmptyRel ||
+          horizonHours <= 0 ||
+          failures < 1 ||
+          repairHours < 0 ||
+          repairHours >= horizonHours ||
+          missionHours < 0;
+        if (!isRelBad) return null;
+        return (
+          <div
+            role="alert"
+            className="bg-[#FCE8E6] border border-[#F5C2C0] px-4 py-2.5 text-xs text-[#C5221F] flex items-start gap-2 font-medium"
+          >
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>
+              {hasEmptyRel
+                ? isAr
+                  ? 'يرجى ملء جميع الحقول المطلوبة'
+                  : 'Please fill in all required fields.'
+                : isAr
+                ? 'تنبيه: البيانات المدخلة غير متسقة رياضياً — الساعات يجب أن تكون > 0، الأعطال ≥ 1، ساعات الإصلاح غير سالبة وأقل من أفق التشغيل، وزمن المهمة ≥ 0.'
+                : 'Reliability Validation Error: Horizon > 0, Failures >= 1, 0 <= Repair Hours < Horizon, and Mission Time >= 0.'}
+            </span>
+          </div>
+        );
+      })()}
 
       {/* Inputs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -1200,10 +1303,12 @@ export const ReliabilityCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
           <input
             type="number"
             min={1}
-            value={horizonHours}
-            onChange={(e) => setHorizonHours(Number(e.target.value))}
+            value={Number.isFinite(horizonHours) ? horizonHours : ''}
+            onChange={(e) =>
+              setHorizonHours(e.target.value.trim() === '' ? Number.NaN : Number(e.target.value))
+            }
             className={`w-full px-2.5 py-1.5 text-sm font-mono-num font-bold border ${
-              horizonHours <= 0
+              !Number.isFinite(horizonHours) || horizonHours <= 0
                 ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
                 : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
             }`}
@@ -1217,10 +1322,12 @@ export const ReliabilityCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
           <input
             type="number"
             min={1}
-            value={failures}
-            onChange={(e) => setFailures(Number(e.target.value))}
+            value={Number.isFinite(failures) ? failures : ''}
+            onChange={(e) =>
+              setFailures(e.target.value.trim() === '' ? Number.NaN : Number(e.target.value))
+            }
             className={`w-full px-2.5 py-1.5 text-sm font-mono-num font-bold border ${
-              failures <= 0
+              !Number.isFinite(failures) || failures < 1
                 ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
                 : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
             }`}
@@ -1237,10 +1344,14 @@ export const ReliabilityCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
             type="number"
             min={0}
             step="any"
-            value={repairHours}
-            onChange={(e) => setRepairHours(Number(e.target.value))}
+            value={Number.isFinite(repairHours) ? repairHours : ''}
+            onChange={(e) =>
+              setRepairHours(e.target.value.trim() === '' ? Number.NaN : Number(e.target.value))
+            }
             className={`w-full px-2.5 py-1.5 text-sm font-mono-num font-bold border ${
-              repairHours < 0 || repairHours >= horizonHours
+              !Number.isFinite(repairHours) ||
+              repairHours < 0 ||
+              (Number.isFinite(horizonHours) && repairHours >= horizonHours)
                 ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
                 : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
             }`}
@@ -1254,10 +1365,12 @@ export const ReliabilityCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
           <input
             type="number"
             min={0}
-            value={missionHours}
-            onChange={(e) => setMissionHours(Number(e.target.value))}
+            value={Number.isFinite(missionHours) ? missionHours : ''}
+            onChange={(e) =>
+              setMissionHours(e.target.value.trim() === '' ? Number.NaN : Number(e.target.value))
+            }
             className={`w-full px-2.5 py-1.5 text-sm font-mono-num font-bold border ${
-              missionHours < 0
+              !Number.isFinite(missionHours) || missionHours < 0
                 ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
                 : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
             }`}
@@ -1265,8 +1378,18 @@ export const ReliabilityCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
         </label>
       </div>
 
-      {/* Outputs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {Number.isFinite(horizonHours) &&
+        Number.isFinite(failures) &&
+        Number.isFinite(repairHours) &&
+        Number.isFinite(missionHours) &&
+        horizonHours > 0 &&
+        failures >= 1 &&
+        repairHours >= 0 &&
+        repairHours < horizonHours &&
+        missionHours >= 0 && (
+          <>
+            {/* Outputs */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-white border border-[#E3E0D8] p-4">
           <span className="block text-[11px] text-[#5A6B7C]">
             {isAr
@@ -1290,8 +1413,8 @@ export const ReliabilityCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
           </span>
           <span className="block text-[11px] font-mono-num text-[#5A6B7C] mt-0.5">
             {isAr
-              ? `صافي التشغيل: ${rel.netUptime} س`
-              : `Uptime: ${rel.netUptime} hrs`}
+              ? `صافي التشغيل: ${Number(rel.netUptime.toFixed(2))} س`
+              : `Uptime: ${Number(rel.netUptime.toFixed(2))} hrs`}
           </span>
         </div>
 
@@ -1341,6 +1464,8 @@ export const ReliabilityCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
           Ai = MTBF / (MTBF + MTTR) | R(t) = e^(-t/MTBF)
         </code>
       </div>
+          </>
+        )}
     </div>
   );
 };
@@ -1435,8 +1560,16 @@ export const NpvPaybackCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
             interpretation={
               econ.viable
                 ? isAr
-                  ? `المشروع مجدٍ اقتصادياً (NPV = $${econ.npv.toFixed(0)} > 0) عند معدل خصم ${discountRatePct}% مع نسبة منفعة إلى تكلفة BCR = ${econ.bcr.toFixed(2)}.`
-                  : `Economically viable (NPV = $${econ.npv.toFixed(0)} > 0) at ${discountRatePct}% discount rate with BCR = ${econ.bcr.toFixed(2)}.`
+                  ? `المشروع مجدٍ اقتصادياً (NPV = $${econ.npv.toFixed(0)} > 0) عند معدل خصم ${discountRatePct}%${
+                      Number.isFinite(econ.bcr)
+                        ? ` مع نسبة منفعة إلى تكلفة BCR = ${econ.bcr.toFixed(2)}.`
+                        : ' (دون تكلفة استثمارية أولية CAPEX = 0).'
+                    }`
+                  : `Economically viable (NPV = $${econ.npv.toFixed(0)} > 0) at ${discountRatePct}% discount rate${
+                      Number.isFinite(econ.bcr)
+                        ? ` with BCR = ${econ.bcr.toFixed(2)}.`
+                        : ' (zero initial CAPEX).'
+                    }`
                 : isAr
                 ? `صافي القيمة الحالية غير موجب (NPV = $${econ.npv.toFixed(0)}) عند معدل الخصم الحالي؛ يتطلب المشروع مراجعة التكلفة الاستثمارية أو الوفورات.`
                 : `Non-positive NPV ($${econ.npv.toFixed(0)}) at the selected discount rate; review CAPEX or annual cash inflows.`
@@ -1455,19 +1588,38 @@ export const NpvPaybackCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
 
       <VVCertificateStrip toolId="npv" />
 
-      {(capex < 0 || discountRatePct < 0 || discountRatePct > 100 || years <= 0 || years > 60) && (
-        <div
-          role="alert"
-          className="bg-[#FCE8E6] border border-[#F5C2C0] px-4 py-2.5 text-xs text-[#C5221F] flex items-start gap-2 font-medium"
-        >
-          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-          <span>
-            {isAr
-              ? 'تنبيه المدخلات المالية: CAPEX يجب أن يكون ≥ 0، ومعدل الخصم بين 0% و100%، والعمر التشغيلي بين 1 و60 سنة.'
-              : 'Economic Validation Error: CAPEX >= 0, Discount Rate within [0%, 100%], and Project Horizon within [1, 60] years.'}
-          </span>
-        </div>
-      )}
+      {(() => {
+        const hasEmptyNpv =
+          !Number.isFinite(capex) ||
+          !Number.isFinite(annualSavings) ||
+          !Number.isFinite(discountRatePct) ||
+          !Number.isFinite(years);
+        const isNpvBad =
+          hasEmptyNpv ||
+          capex < 0 ||
+          discountRatePct < 0 ||
+          discountRatePct > 100 ||
+          years <= 0 ||
+          years > 60;
+        if (!isNpvBad) return null;
+        return (
+          <div
+            role="alert"
+            className="bg-[#FCE8E6] border border-[#F5C2C0] px-4 py-2.5 text-xs text-[#C5221F] flex items-start gap-2 font-medium"
+          >
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>
+              {hasEmptyNpv
+                ? isAr
+                  ? 'يرجى ملء جميع الحقول المطلوبة'
+                  : 'Please fill in all required fields.'
+                : isAr
+                ? 'تنبيه: البيانات المدخلة غير متسقة رياضياً — CAPEX يجب أن يكون ≥ 0، ومعدل الخصم بين 0% و100%، والعمر التشغيلي بين 1 و60 سنة.'
+                : 'Economic Validation Error: CAPEX >= 0, Discount Rate within [0%, 100%], and Project Horizon within [1, 60] years.'}
+            </span>
+          </div>
+        );
+      })()}
 
       {/* Inputs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -1479,10 +1631,12 @@ export const NpvPaybackCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
             type="number"
             min={0}
             step="any"
-            value={capex}
-            onChange={(e) => setCapex(Number(e.target.value))}
+            value={Number.isFinite(capex) ? capex : ''}
+            onChange={(e) =>
+              setCapex(e.target.value.trim() === '' ? Number.NaN : Number(e.target.value))
+            }
             className={`w-full px-2.5 py-1.5 text-sm font-mono-num font-bold border focus:outline-none ${
-              capex < 0
+              !Number.isFinite(capex) || capex < 0
                 ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
                 : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
             }`}
@@ -1496,9 +1650,15 @@ export const NpvPaybackCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
           <input
             type="number"
             step="any"
-            value={annualSavings}
-            onChange={(e) => setAnnualSavings(Number(e.target.value))}
-            className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:outline-none focus:border-[#122D4A]"
+            value={Number.isFinite(annualSavings) ? annualSavings : ''}
+            onChange={(e) =>
+              setAnnualSavings(e.target.value.trim() === '' ? Number.NaN : Number(e.target.value))
+            }
+            className={`w-full px-2.5 py-1.5 text-sm font-mono-num font-bold border focus:outline-none ${
+              !Number.isFinite(annualSavings)
+                ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
+            }`}
           />
         </label>
 
@@ -1511,10 +1671,12 @@ export const NpvPaybackCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
             min={0}
             max={100}
             step={0.5}
-            value={discountRatePct}
-            onChange={(e) => setDiscountRatePct(Number(e.target.value))}
+            value={Number.isFinite(discountRatePct) ? discountRatePct : ''}
+            onChange={(e) =>
+              setDiscountRatePct(e.target.value.trim() === '' ? Number.NaN : Number(e.target.value))
+            }
             className={`w-full px-2.5 py-1.5 text-sm font-mono-num font-bold border focus:outline-none ${
-              discountRatePct < 0 || discountRatePct > 100
+              !Number.isFinite(discountRatePct) || discountRatePct < 0 || discountRatePct > 100
                 ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
                 : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
             }`}
@@ -1530,10 +1692,12 @@ export const NpvPaybackCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
             min={1}
             max={60}
             step={1}
-            value={years}
-            onChange={(e) => setYears(Number(e.target.value))}
+            value={Number.isFinite(years) ? years : ''}
+            onChange={(e) =>
+              setYears(e.target.value.trim() === '' ? Number.NaN : Number(e.target.value))
+            }
             className={`w-full px-2.5 py-1.5 text-sm font-mono-num font-bold border focus:outline-none ${
-              years <= 0 || years > 60
+              !Number.isFinite(years) || years <= 0 || years > 60
                 ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
                 : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
             }`}
@@ -1541,8 +1705,18 @@ export const NpvPaybackCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
         </label>
       </div>
 
-      {/* Outputs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {Number.isFinite(capex) &&
+        Number.isFinite(annualSavings) &&
+        Number.isFinite(discountRatePct) &&
+        Number.isFinite(years) &&
+        capex >= 0 &&
+        discountRatePct >= 0 &&
+        discountRatePct <= 100 &&
+        years >= 1 &&
+        years <= 60 && (
+          <>
+            {/* Outputs */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div
           className={`p-4 border ${
             econ.viable
@@ -1562,7 +1736,7 @@ export const NpvPaybackCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
           </span>
           <span className="block text-[11px] font-mono-num text-[#4A5E73] mt-0.5">
             {econ.irrPct !== null
-              ? `IRR: ${econ.irrPct.toFixed(1)}% · BCR: ${econ.bcr.toFixed(2)}`
+              ? `IRR: ${econ.irrPct.toFixed(1)}% · BCR: ${Number.isFinite(econ.bcr) ? econ.bcr.toFixed(2) : '—'}`
               : `BCR: ${Number.isFinite(econ.bcr) ? econ.bcr.toFixed(2) : '—'}`}
           </span>
         </div>
@@ -1667,6 +1841,8 @@ export const NpvPaybackCalculatorPanel: React.FC<CalcProps> = ({ isAr }) => {
           NPV = -CAPEX + Σ CF_t / (1+r)^t
         </code>
       </div>
+          </>
+        )}
     </div>
   );
 };

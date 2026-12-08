@@ -445,7 +445,7 @@
         padding: 1rem;
       }
 
-      .btn {
+      .btn:not(.btn-sm) {
         width: 100%;
       }
     }
@@ -778,14 +778,22 @@
         meanEl.classList.toggle('input-invalid', badMean);
         sigmaEl.classList.toggle('input-invalid', badSigma);
 
+        var hasEmptyField =
+          uslEl.value.trim() === '' ||
+          lslEl.value.trim() === '' ||
+          meanEl.value.trim() === '' ||
+          sigmaEl.value.trim() === '';
+
         if (badUsl || badLsl || badMean || badSigma || (ds.active && ds.error)) {
-          var errorMsg = 'تنبيه: يرجى التأكد من إدخال قيم رقمية صحيحة';
-          if (usl !== null && lsl !== null && usl <= lsl) {
-            errorMsg = 'تنبيه هندسي: يجب أن يكون الحد الأعلى للمواصفة (USL) أكبر من الحد الأدنى (LSL).';
+          var errorMsg = 'تنبيه: البيانات المدخلة غير متسقة رياضياً — يرجى إدخال قيم رقمية صحيحة.';
+          if (hasEmptyField && !(ds.active && ds.error)) {
+            errorMsg = 'يرجى ملء جميع الحقول المطلوبة';
+          } else if (usl !== null && lsl !== null && usl <= lsl) {
+            errorMsg = 'تنبيه: البيانات المدخلة غير متسقة رياضياً — يجب أن يكون الحد الأعلى للمواصفة (USL) أكبر من الحد الأدنى (LSL).';
           } else if (sigma !== null && sigma <= 0) {
-            errorMsg = 'تنبيه هندسي: يجب أن يكون الانحراف المعياري (σ) أكبر من الصفر (> 0).';
+            errorMsg = 'تنبيه: البيانات المدخلة غير متسقة رياضياً — يجب أن يكون الانحراف المعياري (σ) أكبر من الصفر (> 0).';
           } else if (ds.active && ds.error) {
-            errorMsg = ds.error;
+            errorMsg = 'تنبيه: البيانات المدخلة غير متسقة رياضياً — ' + ds.error;
           }
 
           bannerEl.className = 'interpretation-banner status-red';
@@ -811,7 +819,7 @@
         if (!Number.isFinite(cp) || !Number.isFinite(cpu) || !Number.isFinite(cpl) || !Number.isFinite(cpk)) {
           bannerEl.className = 'interpretation-banner status-red';
           bannerIconEl.textContent = '✕';
-          bannerTextEl.textContent = 'تنبيه: يرجى التأكد من إدخال قيم رقمية صحيحة';
+          bannerTextEl.textContent = 'تنبيه: البيانات المدخلة غير متسقة رياضياً — يرجى إدخال قيم رقمية صحيحة.';
           return;
         }
 

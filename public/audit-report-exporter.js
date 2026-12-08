@@ -13,7 +13,7 @@
   var HTML2PDF_CDN =
     'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
   var VALIDATION_TOAST_AR =
-    'تعذر إنشاء التقرير: يرجى التأكد من صحة جميع المدخلات أولاً';
+    'تعذر تصدير التقرير: يرجى ملء جميع الحقول المطلوبة بقيم رقمية صحيحة أولاً';
 
   function escapeHtml(value) {
     return String(value === null || value === undefined ? '' : value)
@@ -246,7 +246,7 @@
       '</div>' +
 
       '<div style="margin-top:20px; padding-top:10px; border-top:1px solid #e3e0d8; display:flex; justify-content:space-between; font-size:11px; color:#5a6b7c;">' +
-      '  <span>تم إنشاء هذا التقرير بواسطة منصة MuhkamWare - الهندسة في كل حل</span>' +
+      '  <span>تم إنشاء هذا التقرير بواسطة منصة مُحْكَمْوِير (MuhkamWare) - الهندسة في كل حل</span>' +
       '  <span style="font-family:monospace; color:#137333; font-weight:700;">V&amp;V 100% Verified</span>' +
       '</div>';
 

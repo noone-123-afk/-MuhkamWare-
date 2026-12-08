@@ -386,8 +386,12 @@ export const GreenIETransportModule: React.FC<GreenIETransportModuleProps> = ({
             >
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>
-                {isAr
-                  ? 'تنبيه: يرجى إدخال مسافة وعامل انبعاث غير سالبين وصحيحين رقمياً.'
+                {!Number.isFinite(distanceKm) || !Number.isFinite(emissionFactor)
+                  ? isAr
+                    ? 'يرجى ملء جميع الحقول المطلوبة'
+                    : 'Please fill in all required fields.'
+                  : isAr
+                  ? 'تنبيه: البيانات المدخلة غير متسقة رياضياً — المسافة وعامل الانبعاث يجب أن تكون ≥ 0.'
                   : 'Validation Alert: Distance and emission factor must be finite non-negative numbers.'}
               </span>
             </div>
@@ -627,8 +631,15 @@ export const GreenIETransportModule: React.FC<GreenIETransportModuleProps> = ({
             >
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>
-                {isAr
-                  ? 'تنبيه: يرجى التأكد من إدخال قيم رقمية صحيحة (التكلفة والانبعاثات > 0، ونسبة خفض الانبعاثات ضمن [0%, 100%]).'
+                {!Number.isFinite(costA) ||
+                !Number.isFinite(co2A) ||
+                !Number.isFinite(costIncreasePct) ||
+                !Number.isFinite(co2ReductionPct)
+                  ? isAr
+                    ? 'يرجى ملء جميع الحقول المطلوبة'
+                    : 'Please fill in all required fields.'
+                  : isAr
+                  ? 'تنبيه: البيانات المدخلة غير متسقة رياضياً — التكلفة والانبعاثات يجب أن تكون > 0، ونسبة الخفض ضمن [0%, 100%].'
                   : 'Validation Alert: Baseline cost & CO₂ must be > 0 and emission reduction within [0%, 100%].'}
               </span>
             </div>

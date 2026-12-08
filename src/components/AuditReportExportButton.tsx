@@ -256,7 +256,7 @@ export const AuditReportExportButton: React.FC<AuditReportExportButtonProps> = (
         </div>
 
         <div style="margin-top:18px; padding-top:10px; border-top:1px solid #e3e0d8; display:flex; justify-content:space-between; font-size:11px; color:#5a6b7c;">
-          <span>تم إنشاء هذا التقرير بواسطة منصة MuhkamWare - الهندسة في كل حل</span>
+          <span>تم إنشاء هذا التقرير بواسطة منصة مُحْكَمْوِير (MuhkamWare) - الهندسة في كل حل</span>
           <span style="font-family:monospace; color:#137333; font-weight:700;">V&amp;V 100% Audited</span>
         </div>
       `;

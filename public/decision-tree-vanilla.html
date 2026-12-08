@@ -588,7 +588,7 @@
         gap: 0.75rem;
       }
 
-      .btn {
+      .btn:not(.btn-sm) {
         width: 100%;
       }
 
@@ -775,7 +775,8 @@
          1. الثوابت الهندسية وحالة البيانات الأولية (مطابقة لحالة الاختبار المعيارية)
          ===================================================================== */
       var PROBABILITY_TOLERANCE = 0.001; // هامش الخطأ المسموح به لمجموع الاحتمالات = 0.001
-      var NUMERIC_ERROR_MESSAGE = 'تنبيه: يرجى التأكد من إدخال قيم رقمية صحيحة';
+      var EMPTY_ERROR_MESSAGE = 'يرجى ملء جميع الحقول المطلوبة';
+      var NUMERIC_ERROR_MESSAGE = 'تنبيه: البيانات المدخلة غير متسقة رياضياً — يرجى إدخال قيم رقمية صحيحة.';
 
       /**
        * الحالة الأولية للنموذج:
@@ -854,18 +855,30 @@
         });
       }
 
+      function isEmptyInput(rawValue) {
+        return rawValue === null || rawValue === undefined || String(rawValue).trim() === '';
+      }
+
       /**
        * التحقق الشامل من صحة البيانات وحساب EMV و EPPI و EVPI.
        */
       function evaluateModel() {
         var probabilities = [];
         var invalidProbIndices = [];
+        var hasEmptyError = false;
         var hasNumericError = false;
         var probSum = 0;
 
         // فحص كل فرع احتمالي والتأكد من صلاحيته الرقمية وأن قيمته ضمن [0, 1]
         for (var j = 0; j < state.branches.length; j++) {
-          var p = parseStrictNumber(state.branches[j].probability);
+          var rawProb = state.branches[j].probability;
+          if (isEmptyInput(rawProb)) {
+            hasEmptyError = true;
+            invalidProbIndices.push(j);
+            probabilities.push(null);
+            continue;
+          }
+          var p = parseStrictNumber(rawProb);
           if (p === null) {
             hasNumericError = true;
             invalidProbIndices.push(j);
@@ -885,7 +898,14 @@
         for (var i = 0; i < state.alternatives.length; i++) {
           var rowValues = [];
           for (var k = 0; k < state.branches.length; k++) {
-            var payoffVal = parseStrictNumber(state.alternatives[i].payoffs[k]);
+            var rawPayoff = state.alternatives[i].payoffs[k];
+            if (isEmptyInput(rawPayoff)) {
+              hasEmptyError = true;
+              invalidPayoffCells[i + '-' + k] = true;
+              rowValues.push(null);
+              continue;
+            }
+            var payoffVal = parseStrictNumber(rawPayoff);
             if (payoffVal === null) {
               hasNumericError = true;
               invalidPayoffCells[i + '-' + k] = true;
@@ -899,11 +919,12 @@
         var outOfRangeProb = probabilities.some(function (val) {
           return val !== null && (val < 0 || val > 1);
         });
-        var sumIsValid = !hasNumericError && !outOfRangeProb && Math.abs(probSum - 1.0) <= PROBABILITY_TOLERANCE;
+        var sumIsValid = !hasEmptyError && !hasNumericError && !outOfRangeProb && Math.abs(probSum - 1.0) <= PROBABILITY_TOLERANCE;
 
-        if (hasNumericError || outOfRangeProb || !sumIsValid) {
+        if (hasEmptyError || hasNumericError || outOfRangeProb || !sumIsValid) {
           return {
             isValid: false,
+            hasEmptyError: hasEmptyError,
             hasNumericError: hasNumericError,
             outOfRangeProb: outOfRangeProb,
             sumIsValid: sumIsValid,
@@ -1222,18 +1243,22 @@
           validationBannerEl.className = 'status-banner invalid';
           errorOutputBannerEl.style.display = 'flex';
 
-          if (result.hasNumericError) {
+          if (result.hasEmptyError) {
+            validationBannerTextEl.textContent = EMPTY_ERROR_MESSAGE;
+            errorOutputTextEl.textContent = EMPTY_ERROR_MESSAGE;
+            kpiProbStatusEl.textContent = 'توجد حقول إلزامية فارغة';
+          } else if (result.hasNumericError) {
             validationBannerTextEl.textContent = NUMERIC_ERROR_MESSAGE;
             errorOutputTextEl.textContent = NUMERIC_ERROR_MESSAGE;
-            kpiProbStatusEl.textContent = 'قيمة رقمية غير صالحة أو مفقودة';
+            kpiProbStatusEl.textContent = 'قيمة رقمية غير صالحة';
           } else if (result.outOfRangeProb) {
-            var rangeMsg = 'تنبيه: يجب أن تقع كل احتمالية بين 0 و 1.00 دون قيم سالبة.';
+            var rangeMsg = 'تنبيه: البيانات المدخلة غير متسقة رياضياً — يجب أن تقع كل احتمالية بين 0 و 1.00 دون قيم سالبة.';
             validationBannerTextEl.textContent = rangeMsg;
             errorOutputTextEl.textContent = rangeMsg;
             kpiProbStatusEl.textContent = 'خارج النطاق [0, 1]';
           } else {
             var sumMsg =
-              'تنبيه: مجموع الاحتمالات الحالي (' +
+              'تنبيه: البيانات المدخلة غير متسقة رياضياً — مجموع الاحتمالات الحالي (' +
               result.probSum.toFixed(4) +
               ') لا يساوي 1.00 ضمن هامش الخطأ المسموح (0.001).';
             validationBannerTextEl.textContent = sumMsg;
@@ -1279,7 +1304,7 @@
         } else {
           kpiEmvEl.textContent = '—';
           kpiEmvEl.className = 'kpi-value mono-num';
-          kpiBestAltEl.textContent = NUMERIC_ERROR_MESSAGE;
+          kpiBestAltEl.textContent = result.hasEmptyError ? EMPTY_ERROR_MESSAGE : 'تنبيه: البيانات المدخلة غير متسقة رياضياً';
           kpiEppiEl.textContent = '—';
           kpiEvpiEl.textContent = '—';
         }

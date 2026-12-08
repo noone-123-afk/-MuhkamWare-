@@ -193,9 +193,33 @@ export const MonteCarloView: React.FC = () => {
               result.valid &&
               Number.isFinite(input.fixedCost) &&
               input.fixedCost >= 0 &&
-              Number.isFinite(input.profitThreshold)
+              Number.isFinite(input.profitThreshold) &&
+              [input.demand, input.price, input.varCost].every((spec) =>
+                spec.distribution === 'normal'
+                  ? Number.isFinite(spec.mean) && Number.isFinite(spec.sd) && spec.sd >= 0
+                  : spec.distribution === 'uniform'
+                  ? Number.isFinite(spec.min) &&
+                    Number.isFinite(spec.max) &&
+                    spec.min <= spec.max
+                  : Number.isFinite(spec.min) &&
+                    Number.isFinite(spec.mode) &&
+                    Number.isFinite(spec.max) &&
+                    spec.min <= spec.mode &&
+                    spec.mode <= spec.max
+              )
             }
-            mandatoryValues={[input.fixedCost, input.profitThreshold, input.trials]}
+            mandatoryValues={[
+              input.fixedCost,
+              input.profitThreshold,
+              input.trials,
+              ...[input.demand, input.price, input.varCost].flatMap((spec) =>
+                spec.distribution === 'normal'
+                  ? [spec.mean, spec.sd]
+                  : spec.distribution === 'uniform'
+                  ? [spec.min, spec.max]
+                  : [spec.min, spec.mode, spec.max]
+              ),
+            ]}
             inputs={[
               { label: isAr ? 'التكلفة الثابتة' : 'Fixed Cost', value: input.fixedCost },
               { label: isAr ? 'حد الربح المستهدف' : 'Target Profit Threshold', value: input.profitThreshold },
@@ -352,12 +376,16 @@ export const MonteCarloView: React.FC = () => {
                 <input
                   type="number"
                   min={0}
-                  value={input.fixedCost}
+                  value={Number.isFinite(input.fixedCost) ? input.fixedCost : ''}
                   onChange={(e) =>
-                    setInput((p) => ({ ...p, fixedCost: Number(e.target.value) }))
+                    setInput((p) => ({
+                      ...p,
+                      fixedCost:
+                        e.target.value.trim() === '' ? Number.NaN : Number(e.target.value),
+                    }))
                   }
                   className={`w-full px-3 py-2 text-sm font-mono-num font-bold border focus:outline-none ${
-                    input.fixedCost < 0
+                    !Number.isFinite(input.fixedCost) || input.fixedCost < 0
                       ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
                       : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
                   }`}
@@ -370,11 +398,19 @@ export const MonteCarloView: React.FC = () => {
                 </label>
                 <input
                   type="number"
-                  value={input.profitThreshold}
+                  value={Number.isFinite(input.profitThreshold) ? input.profitThreshold : ''}
                   onChange={(e) =>
-                    setInput((p) => ({ ...p, profitThreshold: Number(e.target.value) }))
+                    setInput((p) => ({
+                      ...p,
+                      profitThreshold:
+                        e.target.value.trim() === '' ? Number.NaN : Number(e.target.value),
+                    }))
                   }
-                  className="w-full px-3 py-2 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:border-[#122D4A] focus:outline-none"
+                  className={`w-full px-3 py-2 text-sm font-mono-num font-bold border focus:outline-none ${
+                    !Number.isFinite(input.profitThreshold)
+                      ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                      : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
+                  }`}
                 />
               </div>
 
@@ -490,9 +526,20 @@ export const MonteCarloView: React.FC = () => {
                                   type="number"
                                   min={0}
                                   step="any"
-                                  value={spec.mean}
-                                  onChange={(e) => updateVar(key, { mean: Number(e.target.value) })}
-                                  className="w-full py-1 px-2 text-center font-mono-num text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+                                  value={Number.isFinite(spec.mean) ? spec.mean : ''}
+                                  onChange={(e) =>
+                                    updateVar(key, {
+                                      mean:
+                                        e.target.value.trim() === ''
+                                          ? Number.NaN
+                                          : Number(e.target.value),
+                                    })
+                                  }
+                                  className={`w-full py-1 px-2 text-center font-mono-num border ${
+                                    !Number.isFinite(spec.mean)
+                                      ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                                      : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
+                                  }`}
                                 />
                               </div>
                             </td>
@@ -505,9 +552,20 @@ export const MonteCarloView: React.FC = () => {
                                   type="number"
                                   min={0}
                                   step="any"
-                                  value={spec.sd}
-                                  onChange={(e) => updateVar(key, { sd: Number(e.target.value) })}
-                                  className="w-full py-1 px-2 text-center font-mono-num text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+                                  value={Number.isFinite(spec.sd) ? spec.sd : ''}
+                                  onChange={(e) =>
+                                    updateVar(key, {
+                                      sd:
+                                        e.target.value.trim() === ''
+                                          ? Number.NaN
+                                          : Number(e.target.value),
+                                    })
+                                  }
+                                  className={`w-full py-1 px-2 text-center font-mono-num border ${
+                                    !Number.isFinite(spec.sd) || spec.sd < 0
+                                      ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                                      : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
+                                  }`}
                                 />
                               </div>
                             </td>
@@ -523,9 +581,21 @@ export const MonteCarloView: React.FC = () => {
                                 <input
                                   type="number"
                                   step="any"
-                                  value={spec.min}
-                                  onChange={(e) => updateVar(key, { min: Number(e.target.value) })}
-                                  className="w-full py-1 px-2 text-center font-mono-num text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+                                  value={Number.isFinite(spec.min) ? spec.min : ''}
+                                  onChange={(e) =>
+                                    updateVar(key, {
+                                      min:
+                                        e.target.value.trim() === ''
+                                          ? Number.NaN
+                                          : Number(e.target.value),
+                                    })
+                                  }
+                                  className={`w-full py-1 px-2 text-center font-mono-num border ${
+                                    !Number.isFinite(spec.min) ||
+                                    (Number.isFinite(spec.max) && spec.min > spec.max)
+                                      ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                                      : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
+                                  }`}
                                 />
                               </div>
                             </td>
@@ -537,9 +607,21 @@ export const MonteCarloView: React.FC = () => {
                                 <input
                                   type="number"
                                   step="any"
-                                  value={spec.max}
-                                  onChange={(e) => updateVar(key, { max: Number(e.target.value) })}
-                                  className="w-full py-1 px-2 text-center font-mono-num text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+                                  value={Number.isFinite(spec.max) ? spec.max : ''}
+                                  onChange={(e) =>
+                                    updateVar(key, {
+                                      max:
+                                        e.target.value.trim() === ''
+                                          ? Number.NaN
+                                          : Number(e.target.value),
+                                    })
+                                  }
+                                  className={`w-full py-1 px-2 text-center font-mono-num border ${
+                                    !Number.isFinite(spec.max) ||
+                                    (Number.isFinite(spec.min) && spec.min > spec.max)
+                                      ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                                      : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
+                                  }`}
                                 />
                               </div>
                             </td>
@@ -555,9 +637,22 @@ export const MonteCarloView: React.FC = () => {
                                 <input
                                   type="number"
                                   step="any"
-                                  value={spec.min}
-                                  onChange={(e) => updateVar(key, { min: Number(e.target.value) })}
-                                  className="w-full py-1 px-2 text-center font-mono-num text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+                                  value={Number.isFinite(spec.min) ? spec.min : ''}
+                                  onChange={(e) =>
+                                    updateVar(key, {
+                                      min:
+                                        e.target.value.trim() === ''
+                                          ? Number.NaN
+                                          : Number(e.target.value),
+                                    })
+                                  }
+                                  className={`w-full py-1 px-2 text-center font-mono-num border ${
+                                    !Number.isFinite(spec.min) ||
+                                    (Number.isFinite(spec.mode) && spec.min > spec.mode) ||
+                                    (Number.isFinite(spec.max) && spec.min > spec.max)
+                                      ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                                      : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
+                                  }`}
                                 />
                               </div>
                             </td>
@@ -569,9 +664,22 @@ export const MonteCarloView: React.FC = () => {
                                 <input
                                   type="number"
                                   step="any"
-                                  value={spec.mode}
-                                  onChange={(e) => updateVar(key, { mode: Number(e.target.value) })}
-                                  className="w-full py-1 px-2 text-center font-mono-num text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+                                  value={Number.isFinite(spec.mode) ? spec.mode : ''}
+                                  onChange={(e) =>
+                                    updateVar(key, {
+                                      mode:
+                                        e.target.value.trim() === ''
+                                          ? Number.NaN
+                                          : Number(e.target.value),
+                                    })
+                                  }
+                                  className={`w-full py-1 px-2 text-center font-mono-num border ${
+                                    !Number.isFinite(spec.mode) ||
+                                    (Number.isFinite(spec.min) && spec.mode < spec.min) ||
+                                    (Number.isFinite(spec.max) && spec.mode > spec.max)
+                                      ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                                      : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
+                                  }`}
                                 />
                               </div>
                             </td>
@@ -583,9 +691,22 @@ export const MonteCarloView: React.FC = () => {
                                 <input
                                   type="number"
                                   step="any"
-                                  value={spec.max}
-                                  onChange={(e) => updateVar(key, { max: Number(e.target.value) })}
-                                  className="w-full py-1 px-2 text-center font-mono-num text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+                                  value={Number.isFinite(spec.max) ? spec.max : ''}
+                                  onChange={(e) =>
+                                    updateVar(key, {
+                                      max:
+                                        e.target.value.trim() === ''
+                                          ? Number.NaN
+                                          : Number(e.target.value),
+                                    })
+                                  }
+                                  className={`w-full py-1 px-2 text-center font-mono-num border ${
+                                    !Number.isFinite(spec.max) ||
+                                    (Number.isFinite(spec.mode) && spec.max < spec.mode) ||
+                                    (Number.isFinite(spec.min) && spec.max < spec.min)
+                                      ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                                      : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
+                                  }`}
                                 />
                               </div>
                             </td>
@@ -599,21 +720,63 @@ export const MonteCarloView: React.FC = () => {
             </div>
           </section>
 
-          {!result.valid ? (
-            <div className="bg-[#FCE8E6] border border-[#F2B8B5] p-6 flex items-start gap-3 text-[#C5221F]">
-              <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
-              <div className="text-sm">
-                <p className="font-bold">
-                  {isAr ? 'خطأ في معاملات التوزيع' : 'Invalid Distribution Parameters'}
-                </p>
-                <p>
-                  {isAr
-                    ? 'تأكد من أن Min <= Mode <= Max في التوزيع المثلثي، وأن الانحراف المعياري والتكلفة الثابتة >= 0.'
-                    : 'Ensure Min <= Mode <= Max for Triangular variables and SD / Fixed Cost >= 0.'}
-                </p>
+          {(() => {
+            const hasEmptyMc =
+              !Number.isFinite(input.fixedCost) ||
+              !Number.isFinite(input.profitThreshold) ||
+              [input.demand, input.price, input.varCost].some((spec) =>
+                spec.distribution === 'normal'
+                  ? !Number.isFinite(spec.mean) || !Number.isFinite(spec.sd)
+                  : spec.distribution === 'uniform'
+                  ? !Number.isFinite(spec.min) || !Number.isFinite(spec.max)
+                  : !Number.isFinite(spec.min) ||
+                    !Number.isFinite(spec.mode) ||
+                    !Number.isFinite(spec.max)
+              );
+            const isMcInvalid = !result.valid || hasEmptyMc || input.fixedCost < 0;
+            if (!isMcInvalid) return null;
+            return (
+              <div className="bg-[#FCE8E6] border border-[#F2B8B5] p-6 flex items-start gap-3 text-[#C5221F]">
+                <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
+                <div className="text-sm">
+                  <p className="font-bold">
+                    {hasEmptyMc
+                      ? isAr
+                        ? 'يرجى ملء جميع الحقول المطلوبة'
+                        : 'Please fill in all required fields.'
+                      : isAr
+                      ? 'تنبيه: البيانات المدخلة غير متسقة رياضياً'
+                      : 'Invalid Distribution Parameters'}
+                  </p>
+                  <p>
+                    {hasEmptyMc
+                      ? isAr
+                        ? 'أدخل جميع معاملات التوزيع والتكلفة الثابتة لتشغيل المحاكاة.'
+                        : 'Enter all distribution and cost parameters to run the simulation.'
+                      : isAr
+                      ? 'تأكد من أن Min ≤ Mode ≤ Max في التوزيع المثلثي والمنتظم، وأن الانحراف المعياري والتكلفة الثابتة ≥ 0.'
+                      : 'Ensure Min <= Mode <= Max for Triangular variables and SD / Fixed Cost >= 0.'}
+                  </p>
+                </div>
               </div>
-            </div>
-          ) : (
+            );
+          })()}
+
+          {result.valid &&
+          Number.isFinite(input.fixedCost) &&
+          input.fixedCost >= 0 &&
+          Number.isFinite(input.profitThreshold) &&
+          [input.demand, input.price, input.varCost].every((spec) =>
+            spec.distribution === 'normal'
+              ? Number.isFinite(spec.mean) && Number.isFinite(spec.sd) && spec.sd >= 0
+              : spec.distribution === 'uniform'
+              ? Number.isFinite(spec.min) && Number.isFinite(spec.max) && spec.min <= spec.max
+              : Number.isFinite(spec.min) &&
+                Number.isFinite(spec.mode) &&
+                Number.isFinite(spec.max) &&
+                spec.min <= spec.mode &&
+                spec.mode <= spec.max
+          ) && (
             <>
               {/* Deterministic vs Simulated Risk Gap */}
               <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

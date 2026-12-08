@@ -75,110 +75,146 @@ export const SustainableIECalculator: React.FC = () => {
   const [downloading, setDownloading] = useState(false);
 
   const updateField = (key: keyof SustainableInputs, rawValue: string) => {
-    const num = Number(rawValue);
+    const trimmed = rawValue.trim();
+    const num = Number(trimmed);
     setInputs((prev) => ({
       ...prev,
-      [key]: Number.isFinite(num) ? num : 0,
+      [key]: trimmed === '' || !Number.isFinite(num) ? Number.NaN : num,
     }));
   };
 
   const validationIssues = useMemo<ValidationIssue[]>(() => {
     const issues: ValidationIssue[] = [];
-    if (inputs.annualGoodUnits <= 0) {
+    const checkFinite = (field: keyof SustainableInputs) => {
+      if (!Number.isFinite(inputs[field])) {
+        issues.push({
+          field,
+          messageAr: 'يرجى ملء جميع الحقول المطلوبة.',
+          messageEn: 'Please fill in all required fields.',
+        });
+        return false;
+      }
+      return true;
+    };
+
+    if (checkFinite('annualGoodUnits') && inputs.annualGoodUnits <= 0) {
       issues.push({
         field: 'annualGoodUnits',
-        messageAr: 'يجب أن يكون عدد الوحدات السليمة السنوية أكبر من صفر.',
+        messageAr: 'تنبيه: البيانات المدخلة غير متسقة رياضياً — عدد الوحدات السليمة السنوية يجب أن يكون > 0.',
         messageEn: 'Annual good units must be strictly greater than 0.',
       });
     }
-    if (inputs.scrapRatePct < 0 || inputs.scrapRatePct >= 95) {
+    if (checkFinite('scrapRatePct') && (inputs.scrapRatePct < 0 || inputs.scrapRatePct >= 95)) {
       issues.push({
         field: 'scrapRatePct',
-        messageAr: 'نسبة الخردة الحالية يجب أن تقع بين 0% و أقل من 95%.',
+        messageAr: 'تنبيه: البيانات المدخلة غير متسقة رياضياً — نسبة الخردة الحالية يجب أن تقع بين 0% وأقل من 95%.',
         messageEn: 'Current scrap rate must be between 0% and < 95%.',
       });
     }
-    if (inputs.electricityKwh < 0) {
+    if (checkFinite('electricityKwh') && inputs.electricityKwh < 0) {
       issues.push({
         field: 'electricityKwh',
-        messageAr: 'استهلاك الكهرباء السنوي لا يمكن أن يكون سالباً.',
+        messageAr: 'تنبيه: البيانات المدخلة غير متسقة رياضياً — استهلاك الكهرباء السنوي لا يمكن أن يكون سالباً.',
         messageEn: 'Annual electricity consumption cannot be negative.',
       });
     }
-    if (inputs.gridCarbonFactor < 0 || inputs.gridCarbonFactor > 2.5) {
+    if (
+      checkFinite('gridCarbonFactor') &&
+      (inputs.gridCarbonFactor < 0 || inputs.gridCarbonFactor > 2.5)
+    ) {
       issues.push({
         field: 'gridCarbonFactor',
-        messageAr: 'معامل انبعاث شبكة الكهرباء يجب أن يكون بين 0 و 2.5 kg CO₂e/kWh.',
+        messageAr: 'تنبيه: البيانات المدخلة غير متسقة رياضياً — معامل انبعاث شبكة الكهرباء يجب أن يكون بين 0 و 2.5 kg CO₂e/kWh.',
         messageEn: 'Grid emission factor must be between 0 and 2.5 kg CO₂e/kWh.',
       });
     }
-    if (inputs.electricityCostPerKwh < 0) {
+    if (checkFinite('electricityCostPerKwh') && inputs.electricityCostPerKwh < 0) {
       issues.push({
         field: 'electricityCostPerKwh',
-        messageAr: 'تعرفة الكهرباء لا يمكن أن تكون سالبة.',
+        messageAr: 'تنبيه: البيانات المدخلة غير متسقة رياضياً — تعرفة الكهرباء لا يمكن أن تكون سالبة.',
         messageEn: 'Electricity tariff cannot be negative.',
       });
     }
-    if (inputs.thermalFuelGj < 0 || inputs.fuelCarbonFactor < 0) {
+    if (
+      (checkFinite('thermalFuelGj') && inputs.thermalFuelGj < 0) ||
+      (checkFinite('fuelCarbonFactor') && inputs.fuelCarbonFactor < 0)
+    ) {
       issues.push({
         field: 'thermalFuelGj',
-        messageAr: 'كمية الوقود الحراري ومعامل انبعاثه يجب أن تكون غير سالبة.',
+        messageAr: 'تنبيه: البيانات المدخلة غير متسقة رياضياً — كمية الوقود الحراري ومعامل انبعاثه يجب أن تكون ≥ 0.',
         messageEn: 'Thermal fuel consumption and emission factor must be non-negative.',
       });
     }
-    if (inputs.materialMassKgPerUnit <= 0) {
+    if (checkFinite('materialMassKgPerUnit') && inputs.materialMassKgPerUnit <= 0) {
       issues.push({
         field: 'materialMassKgPerUnit',
-        messageAr: 'وزن المادة الصافي للوحدة يجب أن يكون أكبر من صفر.',
+        messageAr: 'تنبيه: البيانات المدخلة غير متسقة رياضياً — وزن المادة الصافي للوحدة يجب أن يكون > 0.',
         messageEn: 'Net material mass per unit must be greater than 0 kg.',
       });
     }
-    if (inputs.recycledContentPct < 0 || inputs.recycledContentPct > 100) {
+    if (
+      checkFinite('recycledContentPct') &&
+      (inputs.recycledContentPct < 0 || inputs.recycledContentPct > 100)
+    ) {
       issues.push({
         field: 'recycledContentPct',
-        messageAr: 'نسبة المحتوى المعاد تدويره يجب أن تكون بين 0% و 100%.',
+        messageAr: 'تنبيه: البيانات المدخلة غير متسقة رياضياً — نسبة المحتوى المعاد تدويره يجب أن تكون بين 0% و 100%.',
         messageEn: 'Recycled content percentage must be within [0%, 100%].',
       });
     }
-    if (inputs.virginCarbonFactor < 0 || inputs.recycledCarbonFactor < 0 || inputs.materialCostPerKg < 0) {
+    if (
+      (checkFinite('virginCarbonFactor') && inputs.virginCarbonFactor < 0) ||
+      (checkFinite('recycledCarbonFactor') && inputs.recycledCarbonFactor < 0) ||
+      (checkFinite('materialCostPerKg') && inputs.materialCostPerKg < 0)
+    ) {
       issues.push({
         field: 'virginCarbonFactor',
-        messageAr: 'معاملات انبعاث المواد وتكلفتها لا يمكن أن تكون سالبة.',
+        messageAr: 'تنبيه: البيانات المدخلة غير متسقة رياضياً — معاملات انبعاث المواد وتكلفتها لا يمكن أن تكون سالبة.',
         messageEn: 'Material emission factors and unit costs cannot be negative.',
       });
     }
-    if (inputs.transportDistanceKm < 0 || inputs.transportCarbonFactor < 0) {
+    if (
+      (checkFinite('transportDistanceKm') && inputs.transportDistanceKm < 0) ||
+      (checkFinite('transportCarbonFactor') && inputs.transportCarbonFactor < 0)
+    ) {
       issues.push({
         field: 'transportDistanceKm',
-        messageAr: 'مسافة النقل ومعامل الشحن لا يمكن أن يكونا سالبين.',
+        messageAr: 'تنبيه: البيانات المدخلة غير متسقة رياضياً — مسافة النقل ومعامل الشحن لا يمكن أن يكونا سالبين.',
         messageEn: 'Transport distance and freight emission factor must be non-negative.',
       });
     }
-    if (inputs.solarSharePct < 0 || inputs.solarSharePct > 100) {
+    if (checkFinite('solarSharePct') && (inputs.solarSharePct < 0 || inputs.solarSharePct > 100)) {
       issues.push({
         field: 'solarSharePct',
-        messageAr: 'نسبة الطاقة الشمسية (PV) يجب أن تكون بين 0% و 100%.',
+        messageAr: 'تنبيه: البيانات المدخلة غير متسقة رياضياً — نسبة الطاقة الشمسية (PV) يجب أن تكون بين 0% و 100%.',
         messageEn: 'Solar PV share must be between 0% and 100%.',
       });
     }
-    if (inputs.processEnergyReductionPct < 0 || inputs.processEnergyReductionPct > 85) {
+    if (
+      checkFinite('processEnergyReductionPct') &&
+      (inputs.processEnergyReductionPct < 0 || inputs.processEnergyReductionPct > 85)
+    ) {
       issues.push({
         field: 'processEnergyReductionPct',
-        messageAr: 'نسبة خفض طاقة العملية يجب أن تكون بين 0% و 85%.',
+        messageAr: 'تنبيه: البيانات المدخلة غير متسقة رياضياً — نسبة خفض طاقة العملية يجب أن تكون بين 0% و 85%.',
         messageEn: 'Process energy reduction target must be between 0% and 85%.',
       });
     }
-    if (inputs.targetScrapRatePct < 0 || inputs.targetScrapRatePct > inputs.scrapRatePct) {
+    if (
+      checkFinite('targetScrapRatePct') &&
+      (inputs.targetScrapRatePct < 0 ||
+        (Number.isFinite(inputs.scrapRatePct) && inputs.targetScrapRatePct > inputs.scrapRatePct))
+    ) {
       issues.push({
         field: 'targetScrapRatePct',
-        messageAr: 'نسبة الخردة المستهدفة يجب أن تكون ≥ 0 وألا تتجاوز نسبة الخردة الحالية.',
+        messageAr: 'تنبيه: البيانات المدخلة غير متسقة رياضياً — نسبة الخردة المستهدفة يجب أن تكون ≥ 0 وألا تتجاوز الخردة الحالية.',
         messageEn: 'Target scrap rate must be >= 0% and <= current scrap rate.',
       });
     }
-    if (inputs.greenCapex < 0) {
+    if (checkFinite('greenCapex') && inputs.greenCapex < 0) {
       issues.push({
         field: 'greenCapex',
-        messageAr: 'التكلفة الاستثمارية للتحول الأخضر (CAPEX) لا يمكن أن تكون سالبة.',
+        messageAr: 'تنبيه: البيانات المدخلة غير متسقة رياضياً — التكلفة الاستثمارية للتحول الأخضر لا يمكن أن تكون سالبة.',
         messageEn: 'Green improvement CAPEX cannot be negative.',
       });
     }
@@ -542,7 +578,7 @@ export const SustainableIECalculator: React.FC = () => {
                   type="number"
                   min={1}
                   step={500}
-                  value={inputs.annualGoodUnits}
+                  value={Number.isFinite(inputs.annualGoodUnits) ? inputs.annualGoodUnits : ''}
                   onChange={(e) => updateField('annualGoodUnits', e.target.value)}
                   className={inputClass('annualGoodUnits')}
                 />
@@ -556,7 +592,7 @@ export const SustainableIECalculator: React.FC = () => {
                   min={0}
                   max={94}
                   step={0.5}
-                  value={inputs.scrapRatePct}
+                  value={Number.isFinite(inputs.scrapRatePct) ? inputs.scrapRatePct : ''}
                   onChange={(e) => updateField('scrapRatePct', e.target.value)}
                   className={inputClass('scrapRatePct')}
                 />
@@ -569,7 +605,7 @@ export const SustainableIECalculator: React.FC = () => {
                   type="number"
                   min={0}
                   step={1000}
-                  value={inputs.electricityKwh}
+                  value={Number.isFinite(inputs.electricityKwh) ? inputs.electricityKwh : ''}
                   onChange={(e) => updateField('electricityKwh', e.target.value)}
                   className={inputClass('electricityKwh')}
                 />
@@ -583,7 +619,7 @@ export const SustainableIECalculator: React.FC = () => {
                   min={0}
                   max={2.5}
                   step={0.01}
-                  value={inputs.gridCarbonFactor}
+                  value={Number.isFinite(inputs.gridCarbonFactor) ? inputs.gridCarbonFactor : ''}
                   onChange={(e) => updateField('gridCarbonFactor', e.target.value)}
                   className={inputClass('gridCarbonFactor')}
                 />
@@ -596,7 +632,7 @@ export const SustainableIECalculator: React.FC = () => {
                   type="number"
                   min={0}
                   step={10}
-                  value={inputs.thermalFuelGj}
+                  value={Number.isFinite(inputs.thermalFuelGj) ? inputs.thermalFuelGj : ''}
                   onChange={(e) => updateField('thermalFuelGj', e.target.value)}
                   className={inputClass('thermalFuelGj')}
                 />
@@ -609,7 +645,9 @@ export const SustainableIECalculator: React.FC = () => {
                   type="number"
                   min={0}
                   step={0.01}
-                  value={inputs.electricityCostPerKwh}
+                  value={
+                    Number.isFinite(inputs.electricityCostPerKwh) ? inputs.electricityCostPerKwh : ''
+                  }
                   onChange={(e) => updateField('electricityCostPerKwh', e.target.value)}
                   className={inputClass('electricityCostPerKwh')}
                 />
@@ -636,7 +674,9 @@ export const SustainableIECalculator: React.FC = () => {
                   type="number"
                   min={0.01}
                   step={0.1}
-                  value={inputs.materialMassKgPerUnit}
+                  value={
+                    Number.isFinite(inputs.materialMassKgPerUnit) ? inputs.materialMassKgPerUnit : ''
+                  }
                   onChange={(e) => updateField('materialMassKgPerUnit', e.target.value)}
                   className={inputClass('materialMassKgPerUnit')}
                 />
@@ -650,7 +690,7 @@ export const SustainableIECalculator: React.FC = () => {
                   min={0}
                   max={100}
                   step={5}
-                  value={inputs.recycledContentPct}
+                  value={Number.isFinite(inputs.recycledContentPct) ? inputs.recycledContentPct : ''}
                   onChange={(e) => updateField('recycledContentPct', e.target.value)}
                   className={inputClass('recycledContentPct')}
                 />
@@ -663,7 +703,7 @@ export const SustainableIECalculator: React.FC = () => {
                   type="number"
                   min={0}
                   step={0.1}
-                  value={inputs.materialCostPerKg}
+                  value={Number.isFinite(inputs.materialCostPerKg) ? inputs.materialCostPerKg : ''}
                   onChange={(e) => updateField('materialCostPerKg', e.target.value)}
                   className={inputClass('materialCostPerKg')}
                 />
@@ -676,7 +716,7 @@ export const SustainableIECalculator: React.FC = () => {
                   type="number"
                   min={0}
                   step={0.1}
-                  value={inputs.virginCarbonFactor}
+                  value={Number.isFinite(inputs.virginCarbonFactor) ? inputs.virginCarbonFactor : ''}
                   onChange={(e) => updateField('virginCarbonFactor', e.target.value)}
                   className={inputClass('virginCarbonFactor')}
                 />
@@ -689,7 +729,9 @@ export const SustainableIECalculator: React.FC = () => {
                   type="number"
                   min={0}
                   step={0.1}
-                  value={inputs.recycledCarbonFactor}
+                  value={
+                    Number.isFinite(inputs.recycledCarbonFactor) ? inputs.recycledCarbonFactor : ''
+                  }
                   onChange={(e) => updateField('recycledCarbonFactor', e.target.value)}
                   className={inputClass('recycledCarbonFactor')}
                 />
@@ -702,7 +744,9 @@ export const SustainableIECalculator: React.FC = () => {
                   type="number"
                   min={0}
                   step={10}
-                  value={inputs.transportDistanceKm}
+                  value={
+                    Number.isFinite(inputs.transportDistanceKm) ? inputs.transportDistanceKm : ''
+                  }
                   onChange={(e) => updateField('transportDistanceKm', e.target.value)}
                   className={inputClass('transportDistanceKm')}
                 />
@@ -730,7 +774,7 @@ export const SustainableIECalculator: React.FC = () => {
                   min={0}
                   max={100}
                   step={5}
-                  value={inputs.solarSharePct}
+                  value={Number.isFinite(inputs.solarSharePct) ? inputs.solarSharePct : ''}
                   onChange={(e) => updateField('solarSharePct', e.target.value)}
                   className={inputClass('solarSharePct')}
                 />
@@ -744,7 +788,11 @@ export const SustainableIECalculator: React.FC = () => {
                   min={0}
                   max={85}
                   step={1}
-                  value={inputs.processEnergyReductionPct}
+                  value={
+                    Number.isFinite(inputs.processEnergyReductionPct)
+                      ? inputs.processEnergyReductionPct
+                      : ''
+                  }
                   onChange={(e) => updateField('processEnergyReductionPct', e.target.value)}
                   className={inputClass('processEnergyReductionPct')}
                 />
@@ -756,9 +804,9 @@ export const SustainableIECalculator: React.FC = () => {
                 <input
                   type="number"
                   min={0}
-                  max={inputs.scrapRatePct}
+                  max={Number.isFinite(inputs.scrapRatePct) ? inputs.scrapRatePct : undefined}
                   step={0.5}
-                  value={inputs.targetScrapRatePct}
+                  value={Number.isFinite(inputs.targetScrapRatePct) ? inputs.targetScrapRatePct : ''}
                   onChange={(e) => updateField('targetScrapRatePct', e.target.value)}
                   className={inputClass('targetScrapRatePct')}
                 />
@@ -771,7 +819,7 @@ export const SustainableIECalculator: React.FC = () => {
                   type="number"
                   min={0}
                   step={1000}
-                  value={inputs.greenCapex}
+                  value={Number.isFinite(inputs.greenCapex) ? inputs.greenCapex : ''}
                   onChange={(e) => updateField('greenCapex', e.target.value)}
                   className={inputClass('greenCapex')}
                 />
@@ -782,107 +830,120 @@ export const SustainableIECalculator: React.FC = () => {
 
         {/* Right: KPI Results & LCA Breakdown (5 cols) */}
         <div className="lg:col-span-5 space-y-4">
-          {/* Primary KPI Tiles */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="bg-[#FAF9F6] border border-[#E3E0D8] p-4">
-              <div className="text-[11px] font-semibold text-[#5A6B7C] flex items-center gap-1.5">
-                <Flame className="w-3.5 h-3.5 text-[#9E7823]" />
-                <span>{isAr ? 'كثافة الطاقة SEC' : 'Specific Energy (SEC)'}</span>
-              </div>
-              <div className="text-xl font-bold font-mono-num text-[#122D4A] mt-1">
-                {metrics.secKwhPerUnit.toFixed(2)}{' '}
-                <span className="text-xs font-normal text-[#5A6B7C]">kWh/u</span>
-              </div>
-              <div className="text-[11px] text-[#137333] font-mono-num mt-0.5">
-                {isAr ? 'بعد التحسين:' : 'Target:'} {metrics.improvedSec.toFixed(2)} kWh/u
-              </div>
-            </div>
-
-            <div className="bg-[#FAF9F6] border border-[#E3E0D8] p-4">
-              <div className="text-[11px] font-semibold text-[#5A6B7C]">
-                {isAr ? 'البصمة الكربونية للوحدة' : 'Carbon Intensity / Unit'}
-              </div>
-              <div className="text-xl font-bold font-mono-num text-[#122D4A] mt-1">
-                {metrics.carbonPerUnitKg.toFixed(2)}{' '}
-                <span className="text-xs font-normal text-[#5A6B7C]">kg CO₂e</span>
-              </div>
-              <div className="text-[11px] text-[#137333] font-mono-num mt-0.5">
-                {isAr ? 'المستهدف:' : 'Improved:'} {metrics.improvedCarbonPerUnitKg.toFixed(2)} kg
-              </div>
-            </div>
-
-            <div className="bg-[#FAF9F6] border border-[#E3E0D8] p-4">
-              <div className="text-[11px] font-semibold text-[#5A6B7C]">
-                {isAr ? 'إجمالي الانبعاثات السنوية' : 'Baseline Annual Footprint'}
-              </div>
-              <div className="text-xl font-bold font-mono-num text-[#122D4A] mt-1">
-                {metrics.totalCo2Tons.toFixed(1)}{' '}
-                <span className="text-xs font-normal text-[#5A6B7C]">tCO₂e/yr</span>
-              </div>
-              <div className="text-[11px] text-[#5A6B7C] font-mono-num mt-0.5">
-                {isAr ? 'كتلة خام/وحدة:' : 'Gross mass/u:'}{' '}
-                {metrics.grossMassPerUnit.toFixed(3)} kg
-              </div>
-            </div>
-
-            <div className="bg-[#E6F4EA] border border-[#B7DFC3] p-4">
-              <div className="text-[11px] font-bold text-[#137333]">
-                {isAr ? 'الوفورات السنوية والاسترداد' : 'Abatement & Green Payback'}
-              </div>
-              <div className="text-xl font-bold font-mono-num text-[#137333] mt-1">
-                -{metrics.co2AbatementTons.toFixed(1)} t ({metrics.co2AbatementPct.toFixed(1)}%)
-              </div>
-              <div className="text-[11px] text-[#0F5223] font-mono-num mt-0.5">
-                ${metrics.totalAnnualSavings.toLocaleString('en-US', { maximumFractionDigits: 0 })}
-                /yr ·{' '}
-                {Number.isFinite(metrics.simpleGreenPaybackYears)
-                  ? `${metrics.simpleGreenPaybackYears.toFixed(2)} ${isAr ? 'سنة' : 'yrs'}`
-                  : 'N/A'}
-              </div>
-            </div>
-          </div>
-
-          {/* LCA Hotspot Breakdown */}
-          <div className="bg-[#FAF9F6] border border-[#E3E0D8] p-4 space-y-3">
-            <div className="flex items-center justify-between text-xs font-bold text-[#122D4A]">
+          {validationIssues.length > 0 ? (
+            <div className="bg-[#FCE8E6] border border-[#F5C2C0] p-5 text-xs text-[#C5221F] font-semibold flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>
                 {isAr
-                  ? 'توزيع بؤر البصمة الكربونية (LCA Hotspots)'
-                  : 'Gate-to-Gate LCA Carbon Hotspots'}
-              </span>
-              <span className="font-mono-num text-[#5A6B7C]">
-                {metrics.totalCo2Tons.toFixed(2)} tCO₂e
+                  ? 'تم إيقاف الحسابات وعرض النتائج لحين تصحيح المدخلات المظللة بالأحمر.'
+                  : 'Calculations are halted until the highlighted input constraints are resolved.'}
               </span>
             </div>
-
-            <div className="space-y-2.5">
-              {metrics.hotspots.map((hs) => {
-                const pct =
-                  metrics.totalCo2Tons > 0 ? (hs.tons / metrics.totalCo2Tons) * 100 : 0;
-                return (
-                  <div key={hs.id} className="space-y-1">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-medium text-[#122D4A]">
-                        {isAr ? hs.labelAr : hs.labelEn}
-                      </span>
-                      <span className="font-mono-num font-bold text-[#122D4A]">
-                        {hs.tons.toFixed(2)} t ({pct.toFixed(1)}%)
-                      </span>
-                    </div>
-                    <div className="h-2 bg-[#E8E5DC] overflow-hidden">
-                      <div
-                        className="h-full transition-all"
-                        style={{
-                          width: `${Math.min(100, Math.max(0, pct))}%`,
-                          backgroundColor: hs.color,
-                        }}
-                      />
-                    </div>
+          ) : (
+            <>
+              {/* Primary KPI Tiles */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="bg-[#FAF9F6] border border-[#E3E0D8] p-4">
+                  <div className="text-[11px] font-semibold text-[#5A6B7C] flex items-center gap-1.5">
+                    <Flame className="w-3.5 h-3.5 text-[#9E7823]" />
+                    <span>{isAr ? 'كثافة الطاقة SEC' : 'Specific Energy (SEC)'}</span>
                   </div>
-                );
-              })}
-            </div>
-          </div>
+                  <div className="text-xl font-bold font-mono-num text-[#122D4A] mt-1">
+                    {metrics.secKwhPerUnit.toFixed(2)}{' '}
+                    <span className="text-xs font-normal text-[#5A6B7C]">kWh/u</span>
+                  </div>
+                  <div className="text-[11px] text-[#137333] font-mono-num mt-0.5">
+                    {isAr ? 'بعد التحسين:' : 'Target:'} {metrics.improvedSec.toFixed(2)} kWh/u
+                  </div>
+                </div>
+
+                <div className="bg-[#FAF9F6] border border-[#E3E0D8] p-4">
+                  <div className="text-[11px] font-semibold text-[#5A6B7C]">
+                    {isAr ? 'البصمة الكربونية للوحدة' : 'Carbon Intensity / Unit'}
+                  </div>
+                  <div className="text-xl font-bold font-mono-num text-[#122D4A] mt-1">
+                    {metrics.carbonPerUnitKg.toFixed(2)}{' '}
+                    <span className="text-xs font-normal text-[#5A6B7C]">kg CO₂e</span>
+                  </div>
+                  <div className="text-[11px] text-[#137333] font-mono-num mt-0.5">
+                    {isAr ? 'المستهدف:' : 'Improved:'} {metrics.improvedCarbonPerUnitKg.toFixed(2)} kg
+                  </div>
+                </div>
+
+                <div className="bg-[#FAF9F6] border border-[#E3E0D8] p-4">
+                  <div className="text-[11px] font-semibold text-[#5A6B7C]">
+                    {isAr ? 'إجمالي الانبعاثات السنوية' : 'Baseline Annual Footprint'}
+                  </div>
+                  <div className="text-xl font-bold font-mono-num text-[#122D4A] mt-1">
+                    {metrics.totalCo2Tons.toFixed(1)}{' '}
+                    <span className="text-xs font-normal text-[#5A6B7C]">tCO₂e/yr</span>
+                  </div>
+                  <div className="text-[11px] text-[#5A6B7C] font-mono-num mt-0.5">
+                    {isAr ? 'كتلة خام/وحدة:' : 'Gross mass/u:'}{' '}
+                    {metrics.grossMassPerUnit.toFixed(3)} kg
+                  </div>
+                </div>
+
+                <div className="bg-[#E6F4EA] border border-[#B7DFC3] p-4">
+                  <div className="text-[11px] font-bold text-[#137333]">
+                    {isAr ? 'الوفورات السنوية والاسترداد' : 'Abatement & Green Payback'}
+                  </div>
+                  <div className="text-xl font-bold font-mono-num text-[#137333] mt-1">
+                    -{metrics.co2AbatementTons.toFixed(1)} t ({metrics.co2AbatementPct.toFixed(1)}%)
+                  </div>
+                  <div className="text-[11px] text-[#0F5223] font-mono-num mt-0.5">
+                    ${metrics.totalAnnualSavings.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                    /yr ·{' '}
+                    {Number.isFinite(metrics.simpleGreenPaybackYears)
+                      ? `${metrics.simpleGreenPaybackYears.toFixed(2)} ${isAr ? 'سنة' : 'yrs'}`
+                      : 'N/A'}
+                  </div>
+                </div>
+              </div>
+
+              {/* LCA Hotspot Breakdown */}
+              <div className="bg-[#FAF9F6] border border-[#E3E0D8] p-4 space-y-3">
+                <div className="flex items-center justify-between text-xs font-bold text-[#122D4A]">
+                  <span>
+                    {isAr
+                      ? 'توزيع بؤر البصمة الكربونية (LCA Hotspots)'
+                      : 'Gate-to-Gate LCA Carbon Hotspots'}
+                  </span>
+                  <span className="font-mono-num text-[#5A6B7C]">
+                    {metrics.totalCo2Tons.toFixed(2)} tCO₂e
+                  </span>
+                </div>
+
+                <div className="space-y-2.5">
+                  {metrics.hotspots.map((hs) => {
+                    const pct =
+                      metrics.totalCo2Tons > 0 ? (hs.tons / metrics.totalCo2Tons) * 100 : 0;
+                    return (
+                      <div key={hs.id} className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-medium text-[#122D4A]">
+                            {isAr ? hs.labelAr : hs.labelEn}
+                          </span>
+                          <span className="font-mono-num font-bold text-[#122D4A]">
+                            {hs.tons.toFixed(2)} t ({pct.toFixed(1)}%)
+                          </span>
+                        </div>
+                        <div className="h-2 bg-[#E8E5DC] overflow-hidden">
+                          <div
+                            className="h-full transition-all"
+                            style={{
+                              width: `${Math.min(100, Math.max(0, pct))}%`,
+                              backgroundColor: hs.color,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          )}
 
           {/* SDG Alignment Note */}
           <div className="bg-white border border-[#E3E0D8] p-3.5 text-[11.5px] text-[#4A5E73] leading-relaxed">

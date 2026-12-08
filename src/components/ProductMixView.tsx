@@ -511,9 +511,10 @@ export const ProductMixView: React.FC = () => {
                         <input
                           type="number"
                           step="any"
-                          value={prod.profit}
+                          value={Number.isFinite(prod.profit) ? prod.profit : ''}
                           onChange={(e) => {
-                            const val = Number(e.target.value);
+                            const raw = e.target.value;
+                            const val = raw.trim() === '' ? Number.NaN : Number(raw);
                             setInput((prev) => ({
                               ...prev,
                               products: prev.products.map((item, i) =>
@@ -521,7 +522,11 @@ export const ProductMixView: React.FC = () => {
                               ),
                             }));
                           }}
-                          className="w-full py-1 px-2 text-center font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:border-[#122D4A] focus:outline-none"
+                          className={`w-full py-1 px-2 text-center font-mono-num font-bold border focus:outline-none ${
+                            !Number.isFinite(prod.profit)
+                              ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                              : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
+                          }`}
                         />
                       </td>
                     ))}
@@ -537,9 +542,10 @@ export const ProductMixView: React.FC = () => {
                         <input
                           type="number"
                           min={0}
-                          value={prod.minQty}
+                          value={Number.isFinite(prod.minQty) ? prod.minQty : ''}
                           onChange={(e) => {
-                            const val = Number(e.target.value);
+                            const raw = e.target.value;
+                            const val = raw.trim() === '' ? Number.NaN : Number(raw);
                             setInput((prev) => ({
                               ...prev,
                               products: prev.products.map((item, i) =>
@@ -547,7 +553,13 @@ export const ProductMixView: React.FC = () => {
                               ),
                             }));
                           }}
-                          className="w-full py-1 px-2 text-center font-mono-num text-[#122D4A] bg-[#FAF9F6] border border-[#E3E0D8] focus:border-[#122D4A] focus:outline-none"
+                          className={`w-full py-1 px-2 text-center font-mono-num border focus:outline-none ${
+                            !Number.isFinite(prod.minQty) ||
+                            prod.minQty < 0 ||
+                            (Number.isFinite(prod.maxQty) && prod.minQty > prod.maxQty)
+                              ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                              : 'text-[#122D4A] bg-[#FAF9F6] border-[#E3E0D8] focus:border-[#122D4A]'
+                          }`}
                         />
                       </td>
                     ))}
@@ -563,9 +575,16 @@ export const ProductMixView: React.FC = () => {
                         <input
                           type="number"
                           min={0}
-                          value={prod.maxQty >= 1e6 ? 999999 : prod.maxQty}
+                          value={
+                            Number.isFinite(prod.maxQty)
+                              ? prod.maxQty >= 1e6
+                                ? 999999
+                                : prod.maxQty
+                              : ''
+                          }
                           onChange={(e) => {
-                            const val = Number(e.target.value);
+                            const raw = e.target.value;
+                            const val = raw.trim() === '' ? Number.NaN : Number(raw);
                             setInput((prev) => ({
                               ...prev,
                               products: prev.products.map((item, i) =>
@@ -573,7 +592,13 @@ export const ProductMixView: React.FC = () => {
                               ),
                             }));
                           }}
-                          className="w-full py-1 px-2 text-center font-mono-num text-[#122D4A] bg-[#FAF9F6] border border-[#E3E0D8] focus:border-[#122D4A] focus:outline-none"
+                          className={`w-full py-1 px-2 text-center font-mono-num border focus:outline-none ${
+                            !Number.isFinite(prod.maxQty) ||
+                            prod.maxQty < 0 ||
+                            (Number.isFinite(prod.minQty) && prod.maxQty < prod.minQty)
+                              ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                              : 'text-[#122D4A] bg-[#FAF9F6] border-[#E3E0D8] focus:border-[#122D4A]'
+                          }`}
                         />
                       </td>
                     ))}
@@ -589,9 +614,14 @@ export const ProductMixView: React.FC = () => {
                         <input
                           type="number"
                           min={0}
-                          value={prod.currentQty ?? 0}
+                          value={
+                            prod.currentQty !== undefined && Number.isFinite(prod.currentQty)
+                              ? prod.currentQty
+                              : ''
+                          }
                           onChange={(e) => {
-                            const val = Number(e.target.value);
+                            const raw = e.target.value;
+                            const val = raw.trim() === '' ? undefined : Number(raw);
                             setInput((prev) => ({
                               ...prev,
                               products: prev.products.map((item, i) =>
@@ -625,36 +655,45 @@ export const ProductMixView: React.FC = () => {
                           className="w-full py-1.5 px-2 font-semibold text-[#122D4A] bg-white border border-[#E3E0D8] focus:border-[#122D4A] focus:outline-none"
                         />
                       </td>
-                      {input.products.map((_, pIdx) => (
-                        <td key={pIdx} className="p-1.5">
-                          <input
-                            type="number"
-                            min={0}
-                            step="any"
-                            value={input.usage[rIdx]?.[pIdx] ?? 0}
-                            onChange={(e) => {
-                              const val = Number(e.target.value);
-                              setInput((prev) => ({
-                                ...prev,
-                                usage: prev.usage.map((row, ri) =>
-                                  ri === rIdx
-                                    ? row.map((v, pi) => (pi === pIdx ? val : v))
-                                    : row
-                                ),
-                              }));
-                            }}
-                            className="w-full py-1 px-2 text-center font-mono-num text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:border-[#122D4A] focus:outline-none"
-                          />
-                        </td>
-                      ))}
+                      {input.products.map((_, pIdx) => {
+                        const uVal = input.usage[rIdx]?.[pIdx] ?? 0;
+                        return (
+                          <td key={pIdx} className="p-1.5">
+                            <input
+                              type="number"
+                              min={0}
+                              step="any"
+                              value={Number.isFinite(uVal) ? uVal : ''}
+                              onChange={(e) => {
+                                const raw = e.target.value;
+                                const val = raw.trim() === '' ? Number.NaN : Number(raw);
+                                setInput((prev) => ({
+                                  ...prev,
+                                  usage: prev.usage.map((row, ri) =>
+                                    ri === rIdx
+                                      ? row.map((v, pi) => (pi === pIdx ? val : v))
+                                      : row
+                                  ),
+                                }));
+                              }}
+                              className={`w-full py-1 px-2 text-center font-mono-num border focus:outline-none ${
+                                !Number.isFinite(uVal) || uVal < 0
+                                  ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                                  : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
+                              }`}
+                            />
+                          </td>
+                        );
+                      })}
                       <td className="p-1.5">
                         <input
                           type="number"
                           min={0}
                           step="any"
-                          value={res.available}
+                          value={Number.isFinite(res.available) ? res.available : ''}
                           onChange={(e) => {
-                            const val = Number(e.target.value);
+                            const raw = e.target.value;
+                            const val = raw.trim() === '' ? Number.NaN : Number(raw);
                             setInput((prev) => ({
                               ...prev,
                               resources: prev.resources.map((item, i) =>
@@ -662,7 +701,11 @@ export const ProductMixView: React.FC = () => {
                               ),
                             }));
                           }}
-                          className="w-full py-1.5 px-2 text-center font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:border-[#122D4A] focus:outline-none"
+                          className={`w-full py-1.5 px-2 text-center font-mono-num font-bold border focus:outline-none ${
+                            !Number.isFinite(res.available) || res.available < 0
+                              ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                              : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE] focus:border-[#122D4A]'
+                          }`}
                         />
                       </td>
                     </tr>
@@ -678,18 +721,40 @@ export const ProductMixView: React.FC = () => {
               <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
               <div className="text-sm">
                 <p className="font-bold">
-                  {result.unbounded
+                  {input.products.some(
+                    (p) =>
+                      !Number.isFinite(p.profit) ||
+                      !Number.isFinite(p.minQty) ||
+                      !Number.isFinite(p.maxQty)
+                  ) ||
+                  input.resources.some((r) => !Number.isFinite(r.available)) ||
+                  input.usage.some((row) => row.some((u) => !Number.isFinite(u)))
                     ? isAr
-                      ? 'المسألة غير محدودة (Unbounded)'
+                      ? 'يرجى ملء جميع الحقول المطلوبة'
+                      : 'Please fill in all required fields.'
+                    : result.unbounded
+                    ? isAr
+                      ? 'تنبيه: البيانات المدخلة غير متسقة رياضياً — المسألة غير محدودة (Unbounded)'
                       : 'Model Is Unbounded'
                     : isAr
-                    ? 'تعذر إيجاد حل يحقق جميع القيود (Infeasible)'
+                    ? 'تنبيه: البيانات المدخلة غير متسقة رياضياً — تعذر إيجاد حل يحقق جميع القيود'
                     : 'No Feasible Solution Found'}
                 </p>
                 <p>
-                  {isAr
-                    ? 'تأكد من أن الحد الأدنى للإنتاج لا يتجاوز طاقة الموارد المتاحة، وأن كل منتج يستهلك مورداً مقيداً.'
-                    : 'Verify that minimum production bounds do not exceed available resources and that profitable products consume bounded resources.'}
+                  {input.products.some(
+                    (p) =>
+                      !Number.isFinite(p.profit) ||
+                      !Number.isFinite(p.minQty) ||
+                      !Number.isFinite(p.maxQty)
+                  ) ||
+                  input.resources.some((r) => !Number.isFinite(r.available)) ||
+                  input.usage.some((row) => row.some((u) => !Number.isFinite(u)))
+                    ? isAr
+                      ? 'أدخل جميع القيم الرقمية المطلوبة للأرباح والحدود واستهلاك الموارد.'
+                      : 'Enter all required profit, bounds, and resource usage numbers.'
+                    : isAr
+                    ? 'تأكد من أن 0 ≤ Min ≤ Max، واستهلاك الموارد المتاحة ≥ 0، وأن الحد الأدنى لا يتجاوز طاقة الموارد.'
+                    : 'Verify 0 <= Min <= Max, resource capacities >= 0, and minimum bounds do not exceed available capacity.'}
                 </p>
               </div>
             </div>
@@ -828,7 +893,9 @@ export const ProductMixView: React.FC = () => {
                           <div className="flex items-center justify-between text-xs sm:text-sm">
                             <span className="font-semibold text-[#122D4A]">{rs.name}</span>
                             <span className="font-mono-num text-[#3B4E62]">
-                              {rs.used} / {rs.available} ({pct.toFixed(1)}%)
+                              {rs.used.toLocaleString('en-US', { maximumFractionDigits: 2 })} /{' '}
+                              {rs.available.toLocaleString('en-US', { maximumFractionDigits: 2 })} (
+                              {pct.toFixed(1)}%)
                             </span>
                           </div>
                           <div className="h-2.5 bg-[#EFECE4] overflow-hidden">

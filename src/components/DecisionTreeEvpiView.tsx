@@ -435,14 +435,24 @@ const TreeEditorRow: React.FC<TreeEditorRowProps> = ({
                 min={0}
                 max={100}
                 step="any"
-                value={Number((node.probability * 100).toFixed(2))}
-                onChange={(e) =>
+                value={
+                  Number.isFinite(node.probability)
+                    ? Number((node.probability * 100).toFixed(2))
+                    : ''
+                }
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  const val = raw.trim() === '' ? Number.NaN : Number(raw) / 100;
                   onUpdate(node.id, (n) => ({
                     ...n,
-                    probability: Number(e.target.value) / 100,
-                  }))
-                }
-                className="w-20 py-1 px-2 text-center font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+                    probability: val,
+                  }));
+                }}
+                className={`w-20 py-1 px-2 text-center font-mono-num font-bold border focus:outline-none ${
+                  !Number.isFinite(node.probability) || node.probability < 0 || node.probability > 1
+                    ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                    : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
+                }`}
               />
             </label>
           )}
@@ -453,14 +463,20 @@ const TreeEditorRow: React.FC<TreeEditorRowProps> = ({
               <input
                 type="number"
                 step="any"
-                value={node.branchCashFlow}
-                onChange={(e) =>
+                value={Number.isFinite(node.branchCashFlow) ? node.branchCashFlow : ''}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  const val = raw.trim() === '' ? Number.NaN : Number(raw);
                   onUpdate(node.id, (n) => ({
                     ...n,
-                    branchCashFlow: Number(e.target.value),
-                  }))
-                }
-                className="w-24 py-1 px-2 text-center font-mono-num text-[#122D4A] bg-[#FAF9F6] border border-[#E3E0D8]"
+                    branchCashFlow: val,
+                  }));
+                }}
+                className={`w-24 py-1 px-2 text-center font-mono-num border focus:outline-none ${
+                  !Number.isFinite(node.branchCashFlow)
+                    ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                    : 'text-[#122D4A] bg-[#FAF9F6] border-[#E3E0D8]'
+                }`}
               />
             </label>
           )}
@@ -471,11 +487,17 @@ const TreeEditorRow: React.FC<TreeEditorRowProps> = ({
               <input
                 type="number"
                 step="any"
-                value={node.payoff}
-                onChange={(e) =>
-                  onUpdate(node.id, (n) => ({ ...n, payoff: Number(e.target.value) }))
-                }
-                className="w-28 py-1 px-2 text-center font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE]"
+                value={Number.isFinite(node.payoff) ? node.payoff : ''}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  const val = raw.trim() === '' ? Number.NaN : Number(raw);
+                  onUpdate(node.id, (n) => ({ ...n, payoff: val }));
+                }}
+                className={`w-28 py-1 px-2 text-center font-mono-num font-bold border focus:outline-none ${
+                  !Number.isFinite(node.payoff)
+                    ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                    : 'text-[#0B5394] bg-[#EEF4FB] border-[#D3E0EE]'
+                }`}
               />
             </label>
           )}
@@ -526,14 +548,15 @@ const TreeEditorRow: React.FC<TreeEditorRowProps> = ({
               <div className="flex items-center gap-2 text-[11px] font-mono-num">
                 <span
                   className={
-                    Math.abs(probSum - 1) <= 1e-4
+                    Number.isFinite(probSum) && Math.abs(probSum - 1) <= 0.001
                       ? 'text-[#137333] font-semibold'
                       : 'text-[#C5221F] font-bold'
                   }
                 >
-                  {isAr ? 'مجموع الاحتمالات:' : 'Prob Sum:'} {(probSum * 100).toFixed(1)}%
+                  {isAr ? 'مجموع الاحتمالات:' : 'Prob Sum:'}{' '}
+                  {Number.isFinite(probSum) ? `${(probSum * 100).toFixed(1)}%` : '—'}
                 </span>
-                {Math.abs(probSum - 1) > 1e-4 && (
+                {(!Number.isFinite(probSum) || Math.abs(probSum - 1) > 0.001) && (
                   <button
                     type="button"
                     onClick={normalizeChildProbs}
@@ -1709,11 +1732,15 @@ export const DecisionTreeEvpiView: React.FC = () => {
                               : `Validated: probability sum = ${matrixProbSum.toFixed(3)} (1.00 ± 0.001) and all payoffs are valid.`
                             : analysis.errorCode === 'INVALID_NUMBER'
                             ? isAr
-                              ? 'تنبيه: يرجى التأكد من إدخال قيم رقمية صحيحة'
-                              : 'Alert: Please enter valid finite numeric values.'
+                              ? 'يرجى ملء جميع الحقول المطلوبة بقيم رقمية صحيحة'
+                              : 'Please fill in all required fields with valid numeric values.'
+                            : analysis.errorCode === 'NEGATIVE_PROBABILITY'
+                            ? isAr
+                              ? 'تنبيه: البيانات المدخلة غير متسقة رياضياً — يجب أن تقع الاحتمالات ضمن [0%, 100%].'
+                              : 'Math Validation Alert: Probabilities must be within [0%, 100%].'
                             : isAr
-                            ? `خطأ في الاحتمالات: المجموع الحالي ${matrixProbSum.toFixed(4)} لا يساوي 1.00 (± 0.001).`
-                            : `Probability error: current sum ${matrixProbSum.toFixed(4)} does not equal 1.00 (± 0.001).`,
+                            ? `تنبيه: البيانات المدخلة غير متسقة رياضياً — مجموع الاحتمالات (${Number.isFinite(matrixProbSum) ? matrixProbSum.toFixed(4) : '—'}) لا يساوي 1.00 (± 0.001).`
+                            : `Math Validation Alert: probability sum ${Number.isFinite(matrixProbSum) ? matrixProbSum.toFixed(4) : '—'} does not equal 1.00 (± 0.001).`,
                         });
                       }}
                       className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold border transition-colors whitespace-nowrap shrink-0 ${
@@ -2217,15 +2244,15 @@ export const DecisionTreeEvpiView: React.FC = () => {
                 <p className="font-bold">
                   {analysis.errorCode === 'INVALID_PROBABILITY_SUM'
                     ? isAr
-                      ? 'مجموع احتمالات إحدى عقد الفرص لا يساوي 1.00 (ضمن هامش ± 0.001)'
-                      : 'Chance Node Probabilities Do Not Sum to 1.00 (± 0.001)'
+                      ? 'تنبيه: البيانات المدخلة غير متسقة رياضياً — مجموع احتمالات إحدى عقد الفرص لا يساوي 1.00 (ضمن هامش ± 0.001)'
+                      : 'Math Validation Alert: Chance Node Probabilities Do Not Sum to 1.00 (± 0.001)'
                     : analysis.errorCode === 'NEGATIVE_PROBABILITY'
                     ? isAr
-                      ? 'توجد قيمة احتمال سالبة أو تتجاوز 100%'
-                      : 'Probability Outside Valid [0%, 100%] Range'
+                      ? 'تنبيه: البيانات المدخلة غير متسقة رياضياً — توجد قيمة احتمال سالبة أو تتجاوز 100%'
+                      : 'Math Validation Alert: Probability Outside Valid [0%, 100%] Range'
                     : isAr
-                    ? 'تنبيه: يرجى التأكد من إدخال قيم رقمية صحيحة'
-                    : 'Alert: Please ensure all numeric inputs are valid finite numbers'}
+                    ? 'يرجى ملء جميع الحقول المطلوبة بقيم رقمية صحيحة'
+                    : 'Please fill in all required fields with valid finite numeric values'}
                 </p>
                 {analysis.invalidChanceNodeLabels.length > 0 && (
                   <p className="text-xs">

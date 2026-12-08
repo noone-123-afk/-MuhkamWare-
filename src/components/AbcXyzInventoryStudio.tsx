@@ -516,9 +516,17 @@ export const AbcXyzInventoryStudio: React.FC = () => {
                 : 'Test how service level targets, demand volatility (σ_d), or supplier lead-time instability (σ_L) drive Safety Stock and ROP.'}
             </p>
           </div>
-          <code dir="ltr" className="text-[11px] font-mono-num text-[#122D4A] bg-white border border-[#E3E0D8] px-2.5 py-1">
-            Z = NORM.S.INV({(calcServicePct / 100).toFixed(2)}) = {calcZ.toFixed(3)}
-          </code>
+          {Number.isFinite(calcServicePct) &&
+          calcServicePct >= 50 &&
+          calcServicePct <= 99.9 &&
+          Number.isFinite(calcZ) && (
+            <code
+              dir="ltr"
+              className="text-[11px] font-mono-num text-[#122D4A] bg-white border border-[#E3E0D8] px-2.5 py-1"
+            >
+              Z = NORM.S.INV({(calcServicePct / 100).toFixed(2)}) = {calcZ.toFixed(3)}
+            </code>
+          )}
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
@@ -531,13 +539,17 @@ export const AbcXyzInventoryStudio: React.FC = () => {
               min={50}
               max={99.9}
               step={0.5}
-              value={calcServicePct}
+              value={Number.isFinite(calcServicePct) ? calcServicePct : ''}
               onChange={(e) =>
                 setCalcServicePct(
-                  Math.max(50, Math.min(99.9, Number(e.target.value) || 95))
+                  e.target.value.trim() === '' ? Number.NaN : Number(e.target.value)
                 )
               }
-              className="w-full px-2.5 py-1.5 bg-[#EEF4FB] border border-[#D5D0C5] font-mono-num font-bold text-[#0B5394]"
+              className={`w-full px-2.5 py-1.5 border font-mono-num font-bold focus:outline-none ${
+                !Number.isFinite(calcServicePct) || calcServicePct < 50 || calcServicePct > 99.9
+                  ? 'bg-[#FCE8E6] border-[#C5221F] text-[#C5221F]'
+                  : 'bg-[#EEF4FB] border-[#D5D0C5] text-[#0B5394]'
+              }`}
             />
           </label>
           <label className="block space-y-1 text-xs">
@@ -548,11 +560,17 @@ export const AbcXyzInventoryStudio: React.FC = () => {
               type="number"
               min={0}
               step={0.2}
-              value={calcDailyMean}
+              value={Number.isFinite(calcDailyMean) ? calcDailyMean : ''}
               onChange={(e) =>
-                setCalcDailyMean(Math.max(0, Number(e.target.value) || 0))
+                setCalcDailyMean(
+                  e.target.value.trim() === '' ? Number.NaN : Number(e.target.value)
+                )
               }
-              className="w-full px-2.5 py-1.5 bg-[#EEF4FB] border border-[#D5D0C5] font-mono-num font-bold text-[#0B5394]"
+              className={`w-full px-2.5 py-1.5 border font-mono-num font-bold focus:outline-none ${
+                !Number.isFinite(calcDailyMean) || calcDailyMean < 0
+                  ? 'bg-[#FCE8E6] border-[#C5221F] text-[#C5221F]'
+                  : 'bg-[#EEF4FB] border-[#D5D0C5] text-[#0B5394]'
+              }`}
             />
           </label>
           <label className="block space-y-1 text-xs">
@@ -563,11 +581,17 @@ export const AbcXyzInventoryStudio: React.FC = () => {
               type="number"
               min={0}
               step={0.1}
-              value={calcDailySd}
+              value={Number.isFinite(calcDailySd) ? calcDailySd : ''}
               onChange={(e) =>
-                setCalcDailySd(Math.max(0, Number(e.target.value) || 0))
+                setCalcDailySd(
+                  e.target.value.trim() === '' ? Number.NaN : Number(e.target.value)
+                )
               }
-              className="w-full px-2.5 py-1.5 bg-[#EEF4FB] border border-[#D5D0C5] font-mono-num font-bold text-[#0B5394]"
+              className={`w-full px-2.5 py-1.5 border font-mono-num font-bold focus:outline-none ${
+                !Number.isFinite(calcDailySd) || calcDailySd < 0
+                  ? 'bg-[#FCE8E6] border-[#C5221F] text-[#C5221F]'
+                  : 'bg-[#EEF4FB] border-[#D5D0C5] text-[#0B5394]'
+              }`}
             />
           </label>
           <label className="block space-y-1 text-xs">
@@ -578,11 +602,17 @@ export const AbcXyzInventoryStudio: React.FC = () => {
               type="number"
               min={0}
               step={1}
-              value={calcLeadTime}
+              value={Number.isFinite(calcLeadTime) ? calcLeadTime : ''}
               onChange={(e) =>
-                setCalcLeadTime(Math.max(0, Number(e.target.value) || 0))
+                setCalcLeadTime(
+                  e.target.value.trim() === '' ? Number.NaN : Number(e.target.value)
+                )
               }
-              className="w-full px-2.5 py-1.5 bg-[#EEF4FB] border border-[#D5D0C5] font-mono-num font-bold text-[#0B5394]"
+              className={`w-full px-2.5 py-1.5 border font-mono-num font-bold focus:outline-none ${
+                !Number.isFinite(calcLeadTime) || calcLeadTime < 0
+                  ? 'bg-[#FCE8E6] border-[#C5221F] text-[#C5221F]'
+                  : 'bg-[#EEF4FB] border-[#D5D0C5] text-[#0B5394]'
+              }`}
             />
           </label>
           <label className="block space-y-1 text-xs">
@@ -593,59 +623,102 @@ export const AbcXyzInventoryStudio: React.FC = () => {
               type="number"
               min={0}
               step={0.5}
-              value={calcLeadTimeSd}
+              value={Number.isFinite(calcLeadTimeSd) ? calcLeadTimeSd : ''}
               onChange={(e) =>
-                setCalcLeadTimeSd(Math.max(0, Number(e.target.value) || 0))
+                setCalcLeadTimeSd(
+                  e.target.value.trim() === '' ? Number.NaN : Number(e.target.value)
+                )
               }
-              className="w-full px-2.5 py-1.5 bg-[#EEF4FB] border border-[#D5D0C5] font-mono-num font-bold text-[#0B5394]"
+              className={`w-full px-2.5 py-1.5 border font-mono-num font-bold focus:outline-none ${
+                !Number.isFinite(calcLeadTimeSd) || calcLeadTimeSd < 0
+                  ? 'bg-[#FCE8E6] border-[#C5221F] text-[#C5221F]'
+                  : 'bg-[#EEF4FB] border-[#D5D0C5] text-[#0B5394]'
+              }`}
             />
           </label>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
-          <div className="bg-white border border-[#E3E0D8] p-3">
-            <div className="text-[11px] text-[#5A6B7C]">
-              {isAr ? 'الطلب المتوقع أثناء التوريد (d̄·L)' : 'Expected Demand in LT (d̄·L)'}
+        {(() => {
+          const hasEmptyAbc =
+            !Number.isFinite(calcServicePct) ||
+            !Number.isFinite(calcDailyMean) ||
+            !Number.isFinite(calcDailySd) ||
+            !Number.isFinite(calcLeadTime) ||
+            !Number.isFinite(calcLeadTimeSd);
+          const isAbcInvalid =
+            hasEmptyAbc ||
+            calcServicePct < 50 ||
+            calcServicePct > 99.9 ||
+            calcDailyMean < 0 ||
+            calcDailySd < 0 ||
+            calcLeadTime < 0 ||
+            calcLeadTimeSd < 0;
+          if (isAbcInvalid) {
+            return (
+              <div
+                role="alert"
+                className="bg-[#FCE8E6] border border-[#F5C2C0] px-4 py-2.5 text-xs text-[#C5221F] flex items-center gap-2 font-semibold"
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>
+                  {hasEmptyAbc
+                    ? isAr
+                      ? 'يرجى ملء جميع الحقول المطلوبة'
+                      : 'Please fill in all required fields.'
+                    : isAr
+                    ? 'تنبيه: البيانات المدخلة غير متسقة رياضياً — مستوى الخدمة ضمن [50%, 99.9%] وبقية القيم ≥ 0.'
+                    : 'Validation Alert: Service Level must be within [50%, 99.9%] and all demand/lead-time values >= 0.'}
+                </span>
+              </div>
+            );
+          }
+          return (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+              <div className="bg-white border border-[#E3E0D8] p-3">
+                <div className="text-[11px] text-[#5A6B7C]">
+                  {isAr ? 'الطلب المتوقع أثناء التوريد (d̄·L)' : 'Expected Demand in LT (d̄·L)'}
+                </div>
+                <div className="text-lg font-mono-num font-bold text-[#122D4A] mt-0.5">
+                  {(calcDailyMean * calcLeadTime).toFixed(1)}{' '}
+                  <span className="text-xs font-normal text-[#5A6B7C]">
+                    {isAr ? 'وحدة' : 'units'}
+                  </span>
+                </div>
+              </div>
+              <div className="bg-white border border-[#E3E0D8] p-3">
+                <div className="text-[11px] text-[#5A6B7C]">
+                  {isAr ? 'مخزون الأمان المطلوب (SS)' : 'Safety Stock (SS)'}
+                </div>
+                <div className="text-lg font-mono-num font-bold text-[#0B5394] mt-0.5">
+                  {calcRes.safetyStock.toLocaleString('en-US')}{' '}
+                  <span className="text-xs font-normal text-[#5A6B7C]">
+                    {isAr ? 'وحدة' : 'units'}
+                  </span>
+                </div>
+              </div>
+              <div className="bg-[#E6F4EA] border border-[#B7DFC3] p-3">
+                <div className="text-[11px] font-semibold text-[#137333]">
+                  {isAr ? 'نقطة إعادة الطلب (ROP)' : 'Reorder Point (ROP)'}
+                </div>
+                <div className="text-lg font-mono-num font-bold text-[#137333] mt-0.5">
+                  {calcRes.rop.toLocaleString('en-US')}{' '}
+                  <span className="text-xs font-normal">
+                    {isAr ? 'وحدة' : 'units'}
+                  </span>
+                </div>
+              </div>
+              <div className="bg-white border border-[#E3E0D8] p-3">
+                <div className="text-[11px] text-[#5A6B7C]">
+                  {isAr ? 'مصدر التباين السائد' : 'Dominant Variance Driver'}
+                </div>
+                <div className="text-xs font-semibold text-[#122D4A] mt-1 font-mono-num">
+                  {isAr ? 'تذبذب الطلب' : 'Demand'} {demandVarShare.toFixed(0)}% ·{' '}
+                  {isAr ? 'المورد' : 'Supplier'} {(100 - demandVarShare).toFixed(0)}%
+                </div>
+              </div>
             </div>
-            <div className="text-lg font-mono-num font-bold text-[#122D4A] mt-0.5">
-              {(calcDailyMean * calcLeadTime).toFixed(1)}{' '}
-              <span className="text-xs font-normal text-[#5A6B7C]">
-                {isAr ? 'وحدة' : 'units'}
-              </span>
-            </div>
-          </div>
-          <div className="bg-white border border-[#E3E0D8] p-3">
-            <div className="text-[11px] text-[#5A6B7C]">
-              {isAr ? 'مخزون الأمان المطلوب (SS)' : 'Safety Stock (SS)'}
-            </div>
-            <div className="text-lg font-mono-num font-bold text-[#0B5394] mt-0.5">
-              {calcRes.safetyStock.toLocaleString('en-US')}{' '}
-              <span className="text-xs font-normal text-[#5A6B7C]">
-                {isAr ? 'وحدة' : 'units'}
-              </span>
-            </div>
-          </div>
-          <div className="bg-[#E6F4EA] border border-[#B7DFC3] p-3">
-            <div className="text-[11px] font-semibold text-[#137333]">
-              {isAr ? 'نقطة إعادة الطلب (ROP)' : 'Reorder Point (ROP)'}
-            </div>
-            <div className="text-lg font-mono-num font-bold text-[#137333] mt-0.5">
-              {calcRes.rop.toLocaleString('en-US')}{' '}
-              <span className="text-xs font-normal">
-                {isAr ? 'وحدة' : 'units'}
-              </span>
-            </div>
-          </div>
-          <div className="bg-white border border-[#E3E0D8] p-3">
-            <div className="text-[11px] text-[#5A6B7C]">
-              {isAr ? 'مصدر التباين السائد' : 'Dominant Variance Driver'}
-            </div>
-            <div className="text-xs font-semibold text-[#122D4A] mt-1 font-mono-num">
-              {isAr ? 'تذبذب الطلب' : 'Demand'} {demandVarShare.toFixed(0)}% ·{' '}
-              {isAr ? 'المورد' : 'Supplier'} {(100 - demandVarShare).toFixed(0)}%
-            </div>
-          </div>
-        </div>
+          );
+        })()}
       </div>
 
       {/* Live 12-SKU ABC-XYZ & Reorder Trigger Table */}

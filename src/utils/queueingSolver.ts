@@ -221,7 +221,16 @@ export function findMaxArrivalRate(
   serviceTimeMin: number,
   maxWqMin: number
 ): number {
-  if (c < 1 || serviceTimeMin <= 0 || maxWqMin < 0) return 0;
+  if (
+    !Number.isFinite(c) ||
+    !Number.isFinite(serviceTimeMin) ||
+    !Number.isFinite(maxWqMin) ||
+    c < 1 ||
+    serviceTimeMin <= 0 ||
+    maxWqMin < 0
+  ) {
+    return 0;
+  }
   const mu = 1 / serviceTimeMin;
   let lo = 0;
   let hi = c * mu * 0.9999;
