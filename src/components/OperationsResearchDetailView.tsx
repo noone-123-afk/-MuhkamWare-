@@ -25,6 +25,7 @@ import {
   type ORTrackCategory,
 } from '../data/operationsResearchDetail';
 import { IE_AXES } from '../data/industrialEngineering';
+import { LatexMath } from './LatexMath';
 
 type SectionTab = 'all' | 'sectors' | 'optimization' | 'simulation' | 'risk' | 'roadmap';
 
@@ -223,12 +224,26 @@ const ExcelModelList: React.FC<{ models: ExcelModelSpec[]; lang: 'ar' | 'en' }> 
                 <span>{text}</span>
                 {pt.formula && (
                   <div className="mt-2">
-                    <code
-                      dir="ltr"
-                      className="inline-block font-mono-num text-xs bg-[#F4F2EC] border border-[#E3E0D8] text-[#122D4A] px-3 py-1.5"
-                    >
-                      {pt.formula}
-                    </code>
+                    {pt.formula.trim().startsWith('=') ? (
+                      <code
+                        dir="ltr"
+                        className="inline-block font-mono-num text-xs bg-[#F4F2EC] border border-[#E3E0D8] text-[#122D4A] px-3 py-1.5"
+                      >
+                        {pt.formula}
+                      </code>
+                    ) : (
+                      <div className="inline-block bg-[#F4F2EC] border border-[#E3E0D8] px-3.5 py-2 overflow-x-auto max-w-full">
+                        <LatexMath
+                          latex={pt.formula
+                            .replaceAll('ρ', String.raw`\rho`)
+                            .replaceAll('λ', String.raw`\lambda`)
+                            .replaceAll('μ', String.raw`\mu`)
+                            .replaceAll('|', String.raw`\;\Big|\;`)}
+                          displayMode={false}
+                          className="text-xs sm:text-sm"
+                        />
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

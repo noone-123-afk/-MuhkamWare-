@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import Decimal from 'decimal.js';
 import {
   AlertCircle,
   Download,
@@ -17,6 +18,12 @@ import {
   VVCertificateStrip,
 } from './MethodologyTransparencyButton';
 import { AuditReportExportButton } from './AuditReportExportButton';
+import { ChkSheetPanel } from './ChkSheetPanel';
+import {
+  buildChkSuite,
+  evaluateChk04UnitConsistency,
+  evaluateChk05NonNegativity,
+} from '../utils/chkEngine';
 
 interface SustainableInputs {
   annualGoodUnits: number;
@@ -33,6 +40,9 @@ interface SustainableInputs {
   materialCostPerKg: number; // $/kg
   transportDistanceKm: number;
   transportCarbonFactor: number; // kg CO2e / ton-km
+  wasteKgPerYear: number;
+  wasteCarbonFactor: number; // kg CO2e / kg industrial waste
+  carbonPricePerTon: number; // $/tCO2e
   // Improvement scenario
   solarSharePct: number;
   processEnergyReductionPct: number;
@@ -55,6 +65,9 @@ const DEFAULT_SUSTAINABLE_INPUTS: SustainableInputs = {
   materialCostPerKg: 2.4,
   transportDistanceKm: 250,
   transportCarbonFactor: 0.085,
+  wasteKgPerYear: 1200,
+  wasteCarbonFactor: 0.45,
+  carbonPricePerTon: 45,
   solarSharePct: 30,
   processEnergyReductionPct: 15,
   targetScrapRatePct: 2.5,
@@ -218,6 +231,23 @@ export const SustainableIECalculator: React.FC = () => {
         messageEn: 'Green improvement CAPEX cannot be negative.',
       });
     }
+    if (
+      (checkFinite('wasteKgPerYear') && inputs.wasteKgPerYear < 0) ||
+      (checkFinite('wasteCarbonFactor') && inputs.wasteCarbonFactor < 0)
+    ) {
+      issues.push({
+        field: 'wasteKgPerYear',
+        messageAr: 'تنبيه: البيانات المدخلة غير متسقة رياضياً — حجم النفايات ومعامل انبعاثها يجب أن تكون ≥ 0.',
+        messageEn: 'Industrial waste volume and emission factor must be non-negative.',
+      });
+    }
+    if (checkFinite('carbonPricePerTon') && inputs.carbonPricePerTon < 0) {
+      issues.push({
+        field: 'carbonPricePerTon',
+        messageAr: 'تنبيه: البيانات المدخلة غير متسقة رياضياً — تسعير الكربون ($/tCO₂e) لا يمكن أن يكون سالباً.',
+        messageEn: 'Carbon price ($/tCO₂e) cannot be negative.',
+      });
+    }
     return issues;
   }, [inputs]);
 
@@ -246,11 +276,14 @@ export const SustainableIECalculator: React.FC = () => {
     const solarFrac = Math.min(1, Math.max(0, inputs.solarSharePct / 100));
     const energyRedFrac = Math.min(0.85, Math.max(0, inputs.processEnergyReductionPct / 100));
     const capex = Math.max(0, inputs.greenCapex);
+    const wasteKg = Math.max(0, inputs.wasteKgPerYear);
+    const wasteEf = Math.max(0, inputs.wasteCarbonFactor);
+    const carbonPrice = Math.max(0, inputs.carbonPricePerTon);
 
     // 1 GJ = 277.7778 kWh
-    const fuelKwhEq = fuelGj * 277.777778;
-    const totalEnergyKwhEq = elec + fuelKwhEq;
-    const secKwhPerUnit = totalEnergyKwhEq / units;
+    const fuelKwhEq = new Decimal(fuelGj).times(277.777778).toNumber();
+    const totalEnergyKwhEq = new Decimal(elec).plus(fuelKwhEq).toNumber();
+    const secKwhPerUnit = new Decimal(totalEnergyKwhEq).div(units).toNumber();
 
     // Blended material emission factor (kg CO2e / kg)
     const blendedMatEf = (1 - recFrac) * efVirgin + recFrac * efRec;
@@ -263,17 +296,24 @@ export const SustainableIECalculator: React.FC = () => {
     const totalGrossMassKg = grossMassPerUnit * units;
     const totalGrossTons = totalGrossMassKg / 1000;
 
-    // Baseline Annual Emissions in kg CO2e
-    const co2ElectricityKg = elec * gridEf;
-    const co2FuelKg = fuelGj * fuelEf;
-    const co2NetMaterialKg = netMass * units * blendedMatEf;
-    const co2ScrapMaterialKg = scrapMassPerUnit * units * blendedMatEf;
-    const co2MaterialTotalKg = co2NetMaterialKg + co2ScrapMaterialKg;
-    const co2TransportKg = totalGrossTons * distKm * trEf;
+    // Baseline Annual Emissions in kg CO2e via Decimal.js (CO2e = Σ(Activity × Factor))
+    const co2ElectricityKg = new Decimal(elec).times(gridEf).toNumber();
+    const co2FuelKg = new Decimal(fuelGj).times(fuelEf).toNumber();
+    const co2NetMaterialKg = new Decimal(netMass).times(units).times(blendedMatEf).toNumber();
+    const co2ScrapMaterialKg = new Decimal(scrapMassPerUnit).times(units).times(blendedMatEf).toNumber();
+    const co2MaterialTotalKg = new Decimal(co2NetMaterialKg).plus(co2ScrapMaterialKg).toNumber();
+    const co2TransportKg = new Decimal(totalGrossTons).times(distKm).times(trEf).toNumber();
+    const co2WasteKg = new Decimal(wasteKg).times(wasteEf).toNumber();
 
-    const totalCo2Kg = co2ElectricityKg + co2FuelKg + co2MaterialTotalKg + co2TransportKg;
-    const totalCo2Tons = totalCo2Kg / 1000;
-    const carbonPerUnitKg = totalCo2Kg / units;
+    const totalCo2Kg = new Decimal(co2ElectricityKg)
+      .plus(co2FuelKg)
+      .plus(co2MaterialTotalKg)
+      .plus(co2TransportKg)
+      .plus(co2WasteKg)
+      .toNumber();
+    const totalCo2Tons = new Decimal(totalCo2Kg).div(1000).toNumber();
+    const carbonPerUnitKg = new Decimal(totalCo2Kg).div(units).toNumber();
+    const annualCarbonCost = new Decimal(totalCo2Tons).times(carbonPrice).toNumber();
 
     // Improved Green Scenario
     const improvedElecTotalKwh = elec * (1 - energyRedFrac);
@@ -284,23 +324,38 @@ export const SustainableIECalculator: React.FC = () => {
 
     const improvedGrossMassPerUnit = netMass / (1 - targetScrap);
     const improvedGrossTons = (improvedGrossMassPerUnit * units) / 1000;
+    const scrapReductionRatio = scrap > 0 ? targetScrap / scrap : 1;
+    const improvedCo2WasteKg = new Decimal(co2WasteKg).times(scrapReductionRatio).toNumber();
 
     const impCo2Elec = gridElecRemainingKwh * gridEf;
     const impCo2Fuel = improvedFuelGj * fuelEf;
     const impCo2Mat = improvedGrossMassPerUnit * units * blendedMatEf;
     const impCo2Tr = improvedGrossTons * distKm * trEf;
-    const improvedTotalCo2Kg = impCo2Elec + impCo2Fuel + impCo2Mat + impCo2Tr;
-    const improvedTotalCo2Tons = improvedTotalCo2Kg / 1000;
-    const improvedCarbonPerUnitKg = improvedTotalCo2Kg / units;
+    const improvedTotalCo2Kg = new Decimal(impCo2Elec)
+      .plus(impCo2Fuel)
+      .plus(impCo2Mat)
+      .plus(impCo2Tr)
+      .plus(improvedCo2WasteKg)
+      .toNumber();
+    const improvedTotalCo2Tons = new Decimal(improvedTotalCo2Kg).div(1000).toNumber();
+    const improvedCarbonPerUnitKg = new Decimal(improvedTotalCo2Kg).div(units).toNumber();
 
-    const co2AbatementTons = Math.max(0, totalCo2Tons - improvedTotalCo2Tons);
-    const co2AbatementPct = totalCo2Tons > 0 ? (co2AbatementTons / totalCo2Tons) * 100 : 0;
+    const co2AbatementTons = Math.max(
+      0,
+      new Decimal(totalCo2Tons).minus(improvedTotalCo2Tons).toNumber()
+    );
+    const co2AbatementPct =
+      totalCo2Tons > 0 ? new Decimal(co2AbatementTons).div(totalCo2Tons).times(100).toNumber() : 0;
+    const carbonCostSavings = new Decimal(co2AbatementTons).times(carbonPrice).toNumber();
 
-    // Annual Savings ($/yr): avoided electricity purchase + avoided scrap raw material
+    // Annual Savings ($/yr): avoided electricity + avoided scrap raw material + carbon cost savings
     const annualElecSavings = (elec - gridElecRemainingKwh) * elecCost;
     const avoidedScrapMassKg = (grossMassPerUnit - improvedGrossMassPerUnit) * units;
     const annualScrapMaterialSavings = avoidedScrapMassKg * matCostKg;
-    const totalAnnualSavings = annualElecSavings + annualScrapMaterialSavings;
+    const totalAnnualSavings = new Decimal(annualElecSavings)
+      .plus(annualScrapMaterialSavings)
+      .plus(carbonCostSavings)
+      .toNumber();
     const simpleGreenPaybackYears =
       totalAnnualSavings > 0 ? capex / totalAnnualSavings : Number.POSITIVE_INFINITY;
 
@@ -334,6 +389,13 @@ export const SustainableIECalculator: React.FC = () => {
         color: '#C5221F',
       },
       {
+        id: 'waste-disposal',
+        labelAr: 'معالجة النفايات الصناعية (Waste Disposal)',
+        labelEn: 'Industrial Waste Disposal',
+        tons: co2WasteKg / 1000,
+        color: '#6B7280',
+      },
+      {
         id: 'transport',
         labelAr: 'النقل واللوجستيات الواردة',
         labelEn: 'Inbound Freight Transport',
@@ -349,6 +411,8 @@ export const SustainableIECalculator: React.FC = () => {
       grossMassPerUnit,
       totalCo2Tons,
       carbonPerUnitKg,
+      annualCarbonCost,
+      carbonCostSavings,
       improvedTotalCo2Tons,
       improvedCarbonPerUnitKg,
       co2AbatementTons,
@@ -360,6 +424,25 @@ export const SustainableIECalculator: React.FC = () => {
       hotspots,
     };
   }, [inputs]);
+
+  const sustainableChkReport = useMemo(() => {
+    return buildChkSuite([
+      evaluateChk04UnitConsistency({
+        inputUnitLabelAr: 'كيلوواط/ساعة + جيجاجول + كجم مواد/نفايات',
+        inputUnitLabelEn: 'kWh + GJ Thermal + kg Material/Waste',
+        normalizedUnitLabelAr: 'مكافئ kWh و طن CO₂e',
+        normalizedUnitLabelEn: 'kWh-eq & metric tCO₂e',
+        isNormalized: validationIssues.length === 0,
+      }),
+      evaluateChk05NonNegativity([
+        { labelAr: 'الإنتاج السنوي', labelEn: 'Annual Good Units', value: inputs.annualGoodUnits, strictlyPositive: true },
+        { labelAr: 'استهلاك الكهرباء', labelEn: 'Electricity kWh', value: inputs.electricityKwh },
+        { labelAr: 'حجم النفايات', labelEn: 'Waste Volume (kg)', value: inputs.wasteKgPerYear },
+        { labelAr: 'تسعير الكربون', labelEn: 'Carbon Price', value: inputs.carbonPricePerTon },
+        { labelAr: 'الاستثمار الأخضر', labelEn: 'Green CAPEX', value: inputs.greenCapex },
+      ]),
+    ]);
+  }, [inputs, validationIssues.length]);
 
   const handleDownloadWorkbook = async () => {
     const spec = IE_EXCEL_TEMPLATES.find((t) => t.presetType === 'sustainable-lca');
@@ -482,6 +565,10 @@ export const SustainableIECalculator: React.FC = () => {
                 value: `${metrics.totalCo2Tons.toFixed(2)} tCO₂e/yr`,
               },
               {
+                label: isAr ? 'تكلفة الكربون السنوية' : 'Annual Carbon Cost',
+                value: `$${metrics.annualCarbonCost.toLocaleString('en-US', { maximumFractionDigits: 0 })}/yr`,
+              },
+              {
                 label: isAr ? 'البصمة الكربونية للوحدة' : 'Carbon Intensity / Unit',
                 value: `${metrics.carbonPerUnitKg.toFixed(3)} kg CO₂e/u`,
               },
@@ -532,6 +619,9 @@ export const SustainableIECalculator: React.FC = () => {
 
       {/* V&V Audit Strip */}
       <VVCertificateStrip toolId="sustainable-ie" />
+
+      {/* Documented Self-Check Sheet (CHK Sheet) */}
+      <ChkSheetPanel report={sustainableChkReport} compact />
 
       {/* Inline Validation Alert Banner */}
       {validationIssues.length > 0 && (
@@ -751,6 +841,32 @@ export const SustainableIECalculator: React.FC = () => {
                   className={inputClass('transportDistanceKm')}
                 />
               </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#5A6B7C] mb-1">
+                  {isAr ? 'حجم النفايات السنوي (kg)' : 'Annual Waste Volume (kg)'}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={100}
+                  value={Number.isFinite(inputs.wasteKgPerYear) ? inputs.wasteKgPerYear : ''}
+                  onChange={(e) => updateField('wasteKgPerYear', e.target.value)}
+                  className={inputClass('wasteKgPerYear')}
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#5A6B7C] mb-1">
+                  {isAr ? 'معامل انبعاث النفايات (kg/kg)' : 'Waste Factor (kg CO₂e/kg)'}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={0.05}
+                  value={Number.isFinite(inputs.wasteCarbonFactor) ? inputs.wasteCarbonFactor : ''}
+                  onChange={(e) => updateField('wasteCarbonFactor', e.target.value)}
+                  className={inputClass('wasteCarbonFactor')}
+                />
+              </div>
             </div>
           </div>
 
@@ -760,11 +876,11 @@ export const SustainableIECalculator: React.FC = () => {
               <Sun className="w-3.5 h-3.5" />
               <span>
                 {isAr
-                  ? '3. سيناريو التحسين المستدام (SDG 9 & 12)'
-                  : '3. Sustainable Decarbonization Scenario (SDG 9 & 12)'}
+                  ? '3. سيناريو التحسين المستدام وتسعير الكربون (SDG 9 & 12)'
+                  : '3. Sustainable Decarbonization & Carbon Price (SDG 9 & 12)'}
               </span>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
               <div>
                 <label className="block text-[11px] font-semibold text-[#5A6B7C] mb-1">
                   {isAr ? 'حصة الطاقة الشمسية (%)' : 'Solar PV Share (%)'}
@@ -809,6 +925,19 @@ export const SustainableIECalculator: React.FC = () => {
                   value={Number.isFinite(inputs.targetScrapRatePct) ? inputs.targetScrapRatePct : ''}
                   onChange={(e) => updateField('targetScrapRatePct', e.target.value)}
                   className={inputClass('targetScrapRatePct')}
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#5A6B7C] mb-1">
+                  {isAr ? 'سعر الكربون ($/tCO₂e)' : 'Carbon Price ($/t)'}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={5}
+                  value={Number.isFinite(inputs.carbonPricePerTon) ? inputs.carbonPricePerTon : ''}
+                  onChange={(e) => updateField('carbonPricePerTon', e.target.value)}
+                  className={inputClass('carbonPricePerTon')}
                 />
               </div>
               <div>
@@ -872,15 +1001,18 @@ export const SustainableIECalculator: React.FC = () => {
 
                 <div className="bg-[#FAF9F6] border border-[#E3E0D8] p-4">
                   <div className="text-[11px] font-semibold text-[#5A6B7C]">
-                    {isAr ? 'إجمالي الانبعاثات السنوية' : 'Baseline Annual Footprint'}
+                    {isAr ? 'إجمالي الانبعاثات وتكلفة الكربون' : 'Footprint & Carbon Cost'}
                   </div>
                   <div className="text-xl font-bold font-mono-num text-[#122D4A] mt-1">
                     {metrics.totalCo2Tons.toFixed(1)}{' '}
                     <span className="text-xs font-normal text-[#5A6B7C]">tCO₂e/yr</span>
                   </div>
-                  <div className="text-[11px] text-[#5A6B7C] font-mono-num mt-0.5">
-                    {isAr ? 'كتلة خام/وحدة:' : 'Gross mass/u:'}{' '}
-                    {metrics.grossMassPerUnit.toFixed(3)} kg
+                  <div className="text-[11px] text-[#9E7823] font-bold font-mono-num mt-0.5">
+                    {isAr ? 'تكلفة الكربون:' : 'Carbon Cost:'} $
+                    {metrics.annualCarbonCost.toLocaleString('en-US', {
+                      maximumFractionDigits: 0,
+                    })}
+                    /yr
                   </div>
                 </div>
 

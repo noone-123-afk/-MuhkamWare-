@@ -108,6 +108,10 @@ export const IEDownloadsHub: React.FC<IEDownloadsHubProps> = ({
           <div className="flex items-center gap-2 text-xs font-semibold text-[#9E7823] mb-1">
             <FileSpreadsheet className="w-3.5 h-3.5" />
             <span className="font-mono-num">/downloads · .xlsx</span>
+            <span aria-hidden="true" className="text-[#5A6B7C]">·</span>
+            <span className="text-[#137333]">
+              {isAr ? 'تنزيل مجاني تماماً 100%' : '100% Free Download'}
+            </span>
           </div>
           <h2 className="text-xl sm:text-2xl font-bold text-[#122D4A]">
             {isAr
@@ -116,8 +120,8 @@ export const IEDownloadsHub: React.FC<IEDownloadsHubProps> = ({
           </h2>
           <p className="text-xs sm:text-sm text-[#5A6B7C] mt-1">
             {isAr
-              ? 'ملفات .xlsx جاهزة ومزودة بأوراق (ابدأ هنا، المدخلات، النموذج، الفحص) ومعادلات ديناميكية مرتبطة بكل اختصاص فرعي.'
-              : 'Ready-to-use .xlsx workbooks with Start_Here, Inputs, dynamic formula Model, and Audit Checks sheets mapped to all 19 sub-specialties.'}
+              ? 'ملفات .xlsx مجانية تماماً وجاهزة للاستخدام ومزودة بأوراق (ابدأ هنا، المدخلات، النموذج، الفحص) ومعادلات ديناميكية مرتبطة بكل اختصاص فرعي.'
+              : '100% free, ready-to-use .xlsx workbooks with Start_Here, Inputs, dynamic formula Model, and Audit Checks sheets mapped to all 19 sub-specialties.'}
           </p>
         </div>
 

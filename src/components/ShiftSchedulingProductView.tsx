@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import Decimal from 'decimal.js';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -26,6 +27,16 @@ import {
 } from './MethodologyTransparencyButton';
 import { GreenIETransportModule } from './GreenIETransportModule';
 import { AuditReportExportButton } from './AuditReportExportButton';
+import { ChkSheetPanel } from './ChkSheetPanel';
+import { InteractiveShiftGanttChart } from './InteractiveShiftGanttChart';
+import {
+  buildChkSuite,
+  convertTimeUnit,
+  evaluateChk02CapacityTime,
+  evaluateChk04UnitConsistency,
+  evaluateChk05NonNegativity,
+  type TimeUnit,
+} from '../utils/chkEngine';
 
 type ProductTab = 'tool' | 'solver' | 'overview';
 
@@ -79,6 +90,13 @@ export const ShiftSchedulingProductView: React.FC = () => {
   const [need, setNeed] = useState<number[]>(DEFAULT_NEED);
   const [dayCost, setDayCost] = useState<number[]>(DEFAULT_DAY_COST);
   const [maxStaffInput, setMaxStaffInput] = useState<string>('');
+  const [dailyDemand, setDailyDemand] = useState<number>(480);
+  const [availableShiftTime, setAvailableShiftTime] = useState<number>(8);
+  const [availableTimeUnit, setAvailableTimeUnit] = useState<TimeUnit>('hr');
+  const [setupTimeMin, setSetupTimeMin] = useState<number>(30);
+  const [unitRunTimeMin, setUnitRunTimeMin] = useState<number>(0.85);
+  const [actualOutputUnits, setActualOutputUnits] = useState<number>(460);
+  const [maxCapacityPerShift, setMaxCapacityPerShift] = useState<number>(540);
   const [customNames, setCustomNames] = useState<Record<number, string>>({});
   const [downloading, setDownloading] = useState(false);
   const [copiedVba, setCopiedVba] = useState(false);
@@ -95,6 +113,118 @@ export const ShiftSchedulingProductView: React.FC = () => {
       }),
     [need, dayCost, parsedMaxStaff]
   );
+
+  const capacityMetrics = useMemo(() => {
+    const availMin = convertTimeUnit(availableShiftTime, availableTimeUnit, 'min');
+    const validInputs =
+      Number.isFinite(dailyDemand) &&
+      dailyDemand > 0 &&
+      Number.isFinite(availMin) &&
+      availMin > 0 &&
+      Number.isFinite(setupTimeMin) &&
+      setupTimeMin >= 0 &&
+      Number.isFinite(unitRunTimeMin) &&
+      unitRunTimeMin >= 0 &&
+      Number.isFinite(actualOutputUnits) &&
+      actualOutputUnits >= 0 &&
+      Number.isFinite(maxCapacityPerShift) &&
+      maxCapacityPerShift > 0;
+
+    if (!validInputs) {
+      return {
+        valid: false,
+        availableTimeMin: Number.isFinite(availMin) ? availMin : 0,
+        executionTimeMin: 0,
+        totalUsedMin: 0,
+        cycleTimeMin: Number.NaN,
+        utilizationRatePct: Number.NaN,
+      };
+    }
+
+    const executionTimeMin = new Decimal(actualOutputUnits)
+      .times(unitRunTimeMin)
+      .toDecimalPlaces(2)
+      .toNumber();
+    const totalUsedMin = new Decimal(executionTimeMin)
+      .plus(setupTimeMin)
+      .toDecimalPlaces(2)
+      .toNumber();
+    const cycleTimeMin = new Decimal(availMin)
+      .div(dailyDemand)
+      .toDecimalPlaces(3)
+      .toNumber();
+    const utilizationRatePct = new Decimal(actualOutputUnits)
+      .div(maxCapacityPerShift)
+      .times(100)
+      .toDecimalPlaces(2)
+      .toNumber();
+
+    return {
+      valid: true,
+      availableTimeMin: availMin,
+      executionTimeMin,
+      totalUsedMin,
+      cycleTimeMin,
+      utilizationRatePct,
+    };
+  }, [
+    dailyDemand,
+    availableShiftTime,
+    availableTimeUnit,
+    setupTimeMin,
+    unitRunTimeMin,
+    actualOutputUnits,
+    maxCapacityPerShift,
+  ]);
+
+  const shiftChkReport = useMemo(() => {
+    return buildChkSuite([
+      evaluateChk02CapacityTime({
+        executionTimeMin: capacityMetrics.executionTimeMin,
+        setupTimeMin,
+        availableTimeMin: capacityMetrics.availableTimeMin,
+      }),
+      evaluateChk04UnitConsistency({
+        inputUnitLabelAr: availableTimeUnit === 'hr' ? 'ساعات الوردية (hr)' : 'دقائق الوردية (min)',
+        inputUnitLabelEn: availableTimeUnit === 'hr' ? 'Shift Hours (hr)' : 'Shift Minutes (min)',
+        normalizedUnitLabelAr: `${capacityMetrics.availableTimeMin.toFixed(1)} دقيقة/وردية`,
+        normalizedUnitLabelEn: `${capacityMetrics.availableTimeMin.toFixed(1)} min/shift`,
+        isNormalized: Number.isFinite(capacityMetrics.availableTimeMin) && capacityMetrics.availableTimeMin > 0,
+      }),
+      evaluateChk05NonNegativity([
+        ...need.map((v, i) => ({
+          labelAr: `احتياج ${days[i]}`,
+          labelEn: `${days[i]} Need`,
+          value: v,
+        })),
+        {
+          labelAr: 'الطلب اليومي',
+          labelEn: 'Daily Demand',
+          value: dailyDemand,
+          strictlyPositive: true,
+        },
+        {
+          labelAr: 'السعة القصوى للماكينة',
+          labelEn: 'Max Machine Capacity',
+          value: maxCapacityPerShift,
+          strictlyPositive: true,
+        },
+        {
+          labelAr: 'زمن الإعداد',
+          labelEn: 'Setup Time',
+          value: setupTimeMin,
+        },
+      ]),
+    ]);
+  }, [
+    capacityMetrics,
+    setupTimeMin,
+    availableTimeUnit,
+    need,
+    days,
+    dailyDemand,
+    maxCapacityPerShift,
+  ]);
 
   // Sync facility default label when switching languages if untouched
   useEffect(() => {
@@ -258,13 +388,13 @@ export const ShiftSchedulingProductView: React.FC = () => {
             results={[
               { label: isAr ? 'إجمالي الموظفين المطلوب' : 'Total Optimal Staff', value: result.totalStaff },
               { label: isAr ? 'التكلفة الأسبوعية الدنيا' : 'Min Weekly Cost', value: result.totalWeeklyCost.toFixed(2) },
-              { label: isAr ? 'الحد الأدنى النظري' : 'Theoretical Lower Bound', value: result.theoreticalLowerBound },
-              { label: isAr ? 'أيام العمل المطلوبة' : 'Total Person-Days', value: result.totalPersonDaysRequired },
+              { label: isAr ? 'نسبة استغلال الطاقة' : 'Capacity Utilization Rate', value: Number.isFinite(capacityMetrics.utilizationRatePct) ? `${capacityMetrics.utilizationRatePct.toFixed(1)}%` : '—' },
+              { label: isAr ? 'زمن الدورة القياسي (Cycle Time)' : 'Cycle Time (min/unit)', value: Number.isFinite(capacityMetrics.cycleTimeMin) ? `${capacityMetrics.cycleTimeMin.toFixed(3)} min` : '—' },
             ]}
             interpretation={
               isAr
-                ? `يتم تغطية كامل الاحتياج الأسبوعي (${result.totalPersonDaysRequired} يوم-عمل) عبر توظيف ${result.totalStaff} موظفين بتكلفة أسبوعية دنيا قدرها ${result.totalWeeklyCost.toFixed(2)} (مع يومين راحة متتاليين لكل نمط).`
-                : `Full weekly coverage (${result.totalPersonDaysRequired} person-days) is achieved with ${result.totalStaff} staff at a minimum weekly cost of ${result.totalWeeklyCost.toFixed(2)}.`
+                ? `يتم تغطية كامل الاحتياج الأسبوعي (${result.totalPersonDaysRequired} يوم-عمل) عبر توظيف ${result.totalStaff} موظفين بتكلفة أسبوعية دنيا قدرها ${result.totalWeeklyCost.toFixed(2)}، مع نسبة استغلال طاقة إنتاجية ${Number.isFinite(capacityMetrics.utilizationRatePct) ? `${capacityMetrics.utilizationRatePct.toFixed(1)}%` : '—'} وزمن دورة ${Number.isFinite(capacityMetrics.cycleTimeMin) ? `${capacityMetrics.cycleTimeMin.toFixed(3)} د/وحدة` : '—'}.`
+                : `Full weekly coverage (${result.totalPersonDaysRequired} person-days) is achieved with ${result.totalStaff} staff at a minimum weekly cost of ${result.totalWeeklyCost.toFixed(2)}, with ${Number.isFinite(capacityMetrics.utilizationRatePct) ? `${capacityMetrics.utilizationRatePct.toFixed(1)}%` : '—'} capacity utilization.`
             }
           />
           <button
@@ -494,7 +624,194 @@ export const ShiftSchedulingProductView: React.FC = () => {
                 </tbody>
               </table>
             </div>
+
+            {/* Production Capacity, Cycle Time & Setup Parameters (Phase 2 Upgrade) */}
+            <div className="pt-4 border-t border-[#EFECE4] space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-[#122D4A]">
+                  {isAr
+                    ? 'معاملات الطاقة الإنتاجية والزمنية للوردية (CHK-02 & CHK-04)'
+                    : 'Shift Production Capacity & Cycle Parameters (CHK-02 & CHK-04)'}
+                </h3>
+                <span className="text-[11px] font-mono-num text-[#5A6B7C]">
+                  {isAr
+                    ? `الوقت المتاح المحوّل: ${capacityMetrics.availableTimeMin.toFixed(1)} دقيقة`
+                    : `Normalized Available Time: ${capacityMetrics.availableTimeMin.toFixed(1)} min`}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                <label className="block bg-[#FAF9F6] border border-[#E3E0D8] p-3">
+                  <span className="block text-[11px] font-semibold text-[#5A6B7C] mb-1">
+                    {isAr ? 'الطلب اليومي المستهدف (وحدة/وردية)' : 'Daily Demand (units/shift)'}
+                  </span>
+                  <input
+                    type="number"
+                    min={1}
+                    step="any"
+                    value={Number.isFinite(dailyDemand) ? dailyDemand : ''}
+                    onChange={(e) =>
+                      setDailyDemand(e.target.value.trim() === '' ? Number.NaN : Number(e.target.value))
+                    }
+                    className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:border-[#122D4A] focus:outline-none"
+                  />
+                </label>
+
+                <div className="bg-[#FAF9F6] border border-[#E3E0D8] p-3">
+                  <span className="block text-[11px] font-semibold text-[#5A6B7C] mb-1">
+                    {isAr ? 'الوقت المتاح للوردية' : 'Available Shift Time'}
+                  </span>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="number"
+                      min={1}
+                      step="any"
+                      value={Number.isFinite(availableShiftTime) ? availableShiftTime : ''}
+                      onChange={(e) =>
+                        setAvailableShiftTime(
+                          e.target.value.trim() === '' ? Number.NaN : Number(e.target.value)
+                        )
+                      }
+                      className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:border-[#122D4A] focus:outline-none"
+                    />
+                    <select
+                      value={availableTimeUnit}
+                      onChange={(e) => setAvailableTimeUnit(e.target.value as TimeUnit)}
+                      aria-label={isAr ? 'وحدة الوقت المتاح' : 'Available time unit'}
+                      className="px-2 py-1.5 text-xs font-semibold bg-white border border-[#D3E0EE] text-[#122D4A]"
+                    >
+                      <option value="hr">{isAr ? 'ساعة' : 'hr'}</option>
+                      <option value="min">{isAr ? 'دقيقة' : 'min'}</option>
+                    </select>
+                  </div>
+                </div>
+
+                <label className="block bg-[#FAF9F6] border border-[#E3E0D8] p-3">
+                  <span className="block text-[11px] font-semibold text-[#5A6B7C] mb-1">
+                    {isAr ? 'وقت التجهيز والإعداد (دقيقة)' : 'Setup / Changeover Time (min)'}
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    value={Number.isFinite(setupTimeMin) ? setupTimeMin : ''}
+                    onChange={(e) =>
+                      setSetupTimeMin(e.target.value.trim() === '' ? Number.NaN : Number(e.target.value))
+                    }
+                    className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:border-[#122D4A] focus:outline-none"
+                  />
+                </label>
+
+                <label className="block bg-[#FAF9F6] border border-[#E3E0D8] p-3">
+                  <span className="block text-[11px] font-semibold text-[#5A6B7C] mb-1">
+                    {isAr ? 'زمن تشغيل الوحدة (دقيقة/وحدة)' : 'Unit Run Time (min/unit)'}
+                  </span>
+                  <input
+                    type="number"
+                    min={0.01}
+                    step="any"
+                    value={Number.isFinite(unitRunTimeMin) ? unitRunTimeMin : ''}
+                    onChange={(e) =>
+                      setUnitRunTimeMin(
+                        e.target.value.trim() === '' ? Number.NaN : Number(e.target.value)
+                      )
+                    }
+                    className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:border-[#122D4A] focus:outline-none"
+                  />
+                </label>
+
+                <label className="block bg-[#FAF9F6] border border-[#E3E0D8] p-3">
+                  <span className="block text-[11px] font-semibold text-[#5A6B7C] mb-1">
+                    {isAr ? 'الإنتاج الفعلي المحقق (وحدة/وردية)' : 'Actual Output (units/shift)'}
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    value={Number.isFinite(actualOutputUnits) ? actualOutputUnits : ''}
+                    onChange={(e) =>
+                      setActualOutputUnits(
+                        e.target.value.trim() === '' ? Number.NaN : Number(e.target.value)
+                      )
+                    }
+                    className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:border-[#122D4A] focus:outline-none"
+                  />
+                </label>
+
+                <label className="block bg-[#FAF9F6] border border-[#E3E0D8] p-3">
+                  <span className="block text-[11px] font-semibold text-[#5A6B7C] mb-1">
+                    {isAr ? 'السعة التصميمية القصوى (وحدة/وردية)' : 'Max Capacity (units/shift)'}
+                  </span>
+                  <input
+                    type="number"
+                    min={1}
+                    step="any"
+                    value={Number.isFinite(maxCapacityPerShift) ? maxCapacityPerShift : ''}
+                    onChange={(e) =>
+                      setMaxCapacityPerShift(
+                        e.target.value.trim() === '' ? Number.NaN : Number(e.target.value)
+                      )
+                    }
+                    className="w-full px-2.5 py-1.5 text-sm font-mono-num font-bold text-[#0B5394] bg-[#EEF4FB] border border-[#D3E0EE] focus:border-[#122D4A] focus:outline-none"
+                  />
+                </label>
+              </div>
+
+              {/* Production Capacity KPI Sub-Strip */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="bg-white border border-[#E3E0D8] p-3.5">
+                  <p className="text-[11px] text-[#5A6B7C]">
+                    {isAr ? 'نسبة الاستغلال (Utilization Rate)' : 'Capacity Utilization Rate'}
+                  </p>
+                  <p className="text-lg font-bold font-mono-num text-[#122D4A] mt-0.5" dir="ltr">
+                    {Number.isFinite(capacityMetrics.utilizationRatePct)
+                      ? `${capacityMetrics.utilizationRatePct.toFixed(2)}%`
+                      : '—'}
+                  </p>
+                  <p className="text-[10px] font-mono-num text-[#5A6B7C]" dir="ltr">
+                    (Actual Output / Max Capacity) × 100
+                  </p>
+                </div>
+
+                <div className="bg-white border border-[#E3E0D8] p-3.5">
+                  <p className="text-[11px] text-[#5A6B7C]">
+                    {isAr ? 'زمن الدورة القياسي (Cycle Time)' : 'Cycle Time'}
+                  </p>
+                  <p className="text-lg font-bold font-mono-num text-[#122D4A] mt-0.5" dir="ltr">
+                    {Number.isFinite(capacityMetrics.cycleTimeMin)
+                      ? `${capacityMetrics.cycleTimeMin.toFixed(3)} ${isAr ? 'د/وحدة' : 'min/u'}`
+                      : '—'}
+                  </p>
+                  <p className="text-[10px] font-mono-num text-[#5A6B7C]" dir="ltr">
+                    Available Time / Daily Demand
+                  </p>
+                </div>
+
+                <div className="bg-white border border-[#E3E0D8] p-3.5">
+                  <p className="text-[11px] text-[#5A6B7C]">
+                    {isAr ? 'زمن التشغيل + الإعداد المطلوب' : 'Required Run + Setup Time'}
+                  </p>
+                  <p
+                    className={`text-lg font-bold font-mono-num mt-0.5 ${
+                      capacityMetrics.totalUsedMin > capacityMetrics.availableTimeMin
+                        ? 'text-[#C5221F]'
+                        : 'text-[#137333]'
+                    }`}
+                    dir="ltr"
+                  >
+                    {capacityMetrics.totalUsedMin.toFixed(1)} /{' '}
+                    {capacityMetrics.availableTimeMin.toFixed(1)} {isAr ? 'د' : 'min'}
+                  </p>
+                  <p className="text-[10px] font-mono-num text-[#5A6B7C]" dir="ltr">
+                    Run {capacityMetrics.executionTimeMin.toFixed(1)} + Setup {setupTimeMin || 0} min
+                  </p>
+                </div>
+              </div>
+            </div>
           </section>
+
+          {/* Documented Self-Check Sheet (CHK Sheet) */}
+          <ChkSheetPanel report={shiftChkReport} />
 
           {/* Validation / Infeasibility Alert or Executive KPI Strip */}
           {!result.feasible ? (
@@ -794,6 +1111,19 @@ export const ShiftSchedulingProductView: React.FC = () => {
                   })}
                 </div>
               </section>
+
+              {/* Interactive Production & Shift Gantt Chart (Drag & Drop Reallocation) */}
+              <InteractiveShiftGanttChart
+                isAr={isAr}
+                days={days}
+                patternDesc={patternDesc}
+                availableTimeMin={capacityMetrics.availableTimeMin}
+                setupTimeMin={setupTimeMin}
+                executionTimeMin={capacityMetrics.executionTimeMin}
+                actualOutputUnits={actualOutputUnits}
+                result={result}
+                roster={roster}
+              />
 
               {/* Interactive Weekly Roster */}
               <section className="bg-white border border-[#E3E0D8] overflow-hidden">

@@ -1263,4 +1263,682 @@ export function applyTreeChanceOverrides(
   };
 }
 
+export type SensitivityMatrixAxisMode = 'shift' | 'absolute';
+
+export interface DistributionShiftRow {
+  delta: number;
+  targetProb: number;
+  isBaseline: boolean;
+  /** Resulting full probability distribution vector across the swept state/node branches */
+  distribution: { label: string; probability: number }[];
+  altEmvs: number[];
+  bestAltIndex: number;
+  bestAltLabel: string;
+  emvStar: number;
+  deltaEmvStar: number;
+  eppi: number;
+  evpi: number;
+  runnerUpMargin: number;
+  decisionSwitched: boolean;
+}
+
+export interface CrossDistributionMatrixResult {
+  targetLabel: string;
+  alternativeLabels: string[];
+  baselineEmvStar: number;
+  baselineDecisionLabel: string;
+  rows: DistributionShiftRow[];
+}
+
+export interface TwoWayMatrixCell {
+  rowIndex: number;
+  colIndex: number;
+  rowValue: number; // delta in 'shift' mode, probability in 'absolute' mode
+  colValue: number;
+  rowProb: number;
+  colProb: number;
+  feasible: boolean;
+  isBaseline: boolean;
+  emvStar: number;
+  deltaEmvStar: number;
+  eppi: number;
+  evpi: number;
+  bestAltIndex: number;
+  bestAltLabel: string;
+  decisionSwitched: boolean;
+  altEmvs: number[];
+  distributionSummary: { label: string; probability: number }[];
+}
+
+export interface TwoWayProbabilityMatrixResult {
+  supported: boolean;
+  axisMode: SensitivityMatrixAxisMode;
+  rowAxisLabel: string;
+  colAxisLabel: string;
+  rowBaselineProb: number;
+  colBaselineProb: number;
+  rowTicks: number[];
+  colTicks: number[];
+  alternativeLabels: string[];
+  baselineDecisionLabel: string;
+  baselineEmvStar: number;
+  baselineEvpi: number;
+  cells: TwoWayMatrixCell[][]; // cells[rowIndex][colIndex]
+  summary: {
+    feasibleCount: number;
+    stableCount: number;
+    stabilityPercent: number;
+    minEmvStar: number;
+    maxEmvStar: number;
+    maxEvpi: number;
+    peakEvpiRowProb: number;
+    peakEvpiColProb: number;
+  };
+}
+
+function setNodeBranchProbability(
+  node: DecisionTreeNode,
+  targetChanceNodeId: string,
+  targetBranchIndex: number,
+  targetProb: number
+): DecisionTreeNode {
+  return cloneTreeWithChanceSweep(node, targetChanceNodeId, targetBranchIndex, targetProb);
+}
+
+function setTwoBranchesOnSameNode(
+  node: DecisionTreeNode,
+  targetChanceNodeId: string,
+  branchIdxA: number,
+  probA: number,
+  branchIdxB: number,
+  probB: number
+): DecisionTreeNode {
+  if (node.id === targetChanceNodeId && node.type === 'chance' && node.children.length >= 3) {
+    const otherSum = node.children.reduce(
+      (s, ch, idx) =>
+        idx === branchIdxA || idx === branchIdxB ? s : s + Math.max(0, ch.probability),
+      0
+    );
+    const rem = Math.max(0, 1 - probA - probB);
+    return {
+      ...node,
+      children: node.children.map((ch, idx) => {
+        let nextProb = ch.probability;
+        if (idx === branchIdxA) nextProb = probA;
+        else if (idx === branchIdxB) nextProb = probB;
+        else if (otherSum > 1e-9) nextProb = (Math.max(0, ch.probability) / otherSum) * rem;
+        else nextProb = rem / (node.children.length - 2);
+
+        return {
+          ...ch,
+          probability: Number(nextProb.toFixed(6)),
+          children: ch.children.map((sub) =>
+            setTwoBranchesOnSameNode(
+              sub,
+              targetChanceNodeId,
+              branchIdxA,
+              probA,
+              branchIdxB,
+              probB
+            )
+          ),
+        };
+      }),
+    };
+  }
+
+  return {
+    ...node,
+    children: node.children.map((ch) =>
+      setTwoBranchesOnSameNode(ch, targetChanceNodeId, branchIdxA, probA, branchIdxB, probB)
+    ),
+  };
+}
+
+/**
+ * Computes a Cross-Distribution EMV Sensitivity Matrix across probability shifts
+ * for a selected state (Matrix mode) or chance node branch (Tree mode).
+ */
+export function computeCrossDistributionSensitivityMatrix(
+  params:
+    | {
+        mode: 'matrix';
+        matrix: PayoffMatrixInput;
+        targetStateIndex: number;
+        deltas?: number[];
+      }
+    | {
+        mode: 'tree';
+        tree: DecisionTreeNode;
+        targetChanceNodeId: string;
+        targetBranchIndex: number;
+        deltas?: number[];
+      }
+): CrossDistributionMatrixResult {
+  const defaultDeltas = [-0.3, -0.2, -0.1, -0.05, 0, 0.05, 0.1, 0.2, 0.3];
+  const deltas = params.deltas ?? defaultDeltas;
+
+  if (params.mode === 'matrix') {
+    const { matrix } = params;
+    const baseEval = evaluateDecisionTree(buildTreeFromMatrix(matrix));
+    const safeIdx = Math.max(0, Math.min(params.targetStateIndex, matrix.states.length - 1));
+    const baseProb = matrix.states[safeIdx]?.probability ?? 0;
+    const altLabels = matrix.alternatives.map((a) => a.name);
+
+    const seenTargets = new Set<string>();
+    const rows: DistributionShiftRow[] = [];
+
+    for (const d of deltas) {
+      const targetProb = Number(Math.max(0, Math.min(1, baseProb + d)).toFixed(4));
+      const actualDelta = Number((targetProb - baseProb).toFixed(4));
+      const dedupKey = targetProb.toFixed(4);
+      if (seenTargets.has(dedupKey) && Math.abs(actualDelta) > 1e-6) continue;
+      seenTargets.add(dedupKey);
+
+      const shiftedMatrix = applyMatrixProbabilityOverrides(matrix, { [safeIdx]: actualDelta });
+      const res = evaluateDecisionTree(buildTreeFromMatrix(shiftedMatrix));
+      if (!res.valid || !res.evaluatedRoot) continue;
+
+      const altEmvs = res.evaluatedRoot.children.map((c) => cleanZero(c.totalFromParent));
+      const bestAltIndex = Math.max(
+        0,
+        res.evaluatedRoot.children.findIndex((c) => c.id === res.evaluatedRoot!.optimalChildId)
+      );
+      const sortedEmvs = [...altEmvs].sort((a, b) => b - a);
+      const runnerUpMargin =
+        sortedEmvs.length >= 2 ? cleanZero(sortedEmvs[0] - sortedEmvs[1]) : 0;
+
+      rows.push({
+        delta: actualDelta,
+        targetProb,
+        isBaseline: Math.abs(actualDelta) < 1e-6,
+        distribution: shiftedMatrix.states.map((st) => ({
+          label: st.name,
+          probability: st.probability,
+        })),
+        altEmvs,
+        bestAltIndex,
+        bestAltLabel: res.bestRootDecisionLabel,
+        emvStar: res.emvStar,
+        deltaEmvStar: cleanZero(res.emvStar - baseEval.emvStar),
+        eppi: res.eppi,
+        evpi: res.evpi,
+        runnerUpMargin,
+        decisionSwitched: res.bestRootDecisionLabel !== baseEval.bestRootDecisionLabel,
+      });
+    }
+
+    rows.sort((a, b) => a.targetProb - b.targetProb);
+
+    return {
+      targetLabel: matrix.states[safeIdx]?.name ?? '',
+      alternativeLabels: altLabels,
+      baselineEmvStar: baseEval.emvStar,
+      baselineDecisionLabel: baseEval.bestRootDecisionLabel,
+      rows,
+    };
+  }
+
+  // Tree mode
+  const { tree, targetChanceNodeId, targetBranchIndex } = params;
+  const baseEval = evaluateDecisionTree(tree);
+  const chanceNodes = collectChanceNodes(tree);
+  const targetNode = chanceNodes.find((c) => c.id === targetChanceNodeId) ?? chanceNodes[0];
+
+  if (!targetNode || !baseEval.valid) {
+    return {
+      targetLabel: '',
+      alternativeLabels: tree.children.map((c) => c.label),
+      baselineEmvStar: baseEval.emvStar,
+      baselineDecisionLabel: baseEval.bestRootDecisionLabel,
+      rows: [],
+    };
+  }
+
+  const safeBranchIdx = Math.max(
+    0,
+    Math.min(targetBranchIndex, targetNode.branches.length - 1)
+  );
+  const baseProb = targetNode.branches[safeBranchIdx]?.probability ?? 0;
+  const altLabels = tree.children.map((c) => c.label);
+  const seenTargets = new Set<string>();
+  const rows: DistributionShiftRow[] = [];
+
+  for (const d of deltas) {
+    const targetProb = Number(Math.max(0, Math.min(1, baseProb + d)).toFixed(4));
+    const actualDelta = Number((targetProb - baseProb).toFixed(4));
+    const dedupKey = targetProb.toFixed(4);
+    if (seenTargets.has(dedupKey) && Math.abs(actualDelta) > 1e-6) continue;
+    seenTargets.add(dedupKey);
+
+    const sweptTree = setNodeBranchProbability(tree, targetNode.id, safeBranchIdx, targetProb);
+    const res = evaluateDecisionTree(sweptTree);
+    if (!res.valid || !res.evaluatedRoot) continue;
+
+    const sweptNode = collectChanceNodes(sweptTree).find((c) => c.id === targetNode.id);
+    const altEmvs = res.evaluatedRoot.children.map((c) => cleanZero(c.totalFromParent));
+    const bestAltIndex = Math.max(
+      0,
+      res.evaluatedRoot.children.findIndex((c) => c.id === res.evaluatedRoot!.optimalChildId)
+    );
+    const sortedEmvs = [...altEmvs].sort((a, b) => b - a);
+    const runnerUpMargin =
+      sortedEmvs.length >= 2 ? cleanZero(sortedEmvs[0] - sortedEmvs[1]) : 0;
+
+    rows.push({
+      delta: actualDelta,
+      targetProb,
+      isBaseline: Math.abs(actualDelta) < 1e-6,
+      distribution: (sweptNode?.branches ?? targetNode.branches).map((br) => ({
+        label: br.label,
+        probability: br.probability,
+      })),
+      altEmvs,
+      bestAltIndex,
+      bestAltLabel: res.bestRootDecisionLabel,
+      emvStar: res.emvStar,
+      deltaEmvStar: cleanZero(res.emvStar - baseEval.emvStar),
+      eppi: res.eppi,
+      evpi: res.evpi,
+      runnerUpMargin,
+      decisionSwitched: res.bestRootDecisionLabel !== baseEval.bestRootDecisionLabel,
+    });
+  }
+
+  rows.sort((a, b) => a.targetProb - b.targetProb);
+
+  return {
+    targetLabel: `${targetNode.label} (${targetNode.branches[safeBranchIdx]?.label ?? ''})`,
+    alternativeLabels: altLabels,
+    baselineEmvStar: baseEval.emvStar,
+    baselineDecisionLabel: baseEval.bestRootDecisionLabel,
+    rows,
+  };
+}
+
+/**
+ * Computes a Two-Way Joint Probability Sensitivity Matrix evaluating how simultaneous
+ * shifts (or absolute sweeps) across two probability dimensions alter EMV*, optimal choice, and EVPI.
+ */
+export function computeTwoWayProbabilitySensitivityMatrix(
+  params:
+    | {
+        mode: 'matrix';
+        matrix: PayoffMatrixInput;
+        rowStateIndex: number;
+        colStateIndex: number;
+        axisMode: SensitivityMatrixAxisMode;
+      }
+    | {
+        mode: 'tree';
+        tree: DecisionTreeNode;
+        rowChanceNodeId: string;
+        rowBranchIndex: number;
+        colChanceNodeId: string;
+        colBranchIndex: number;
+        axisMode: SensitivityMatrixAxisMode;
+      }
+): TwoWayProbabilityMatrixResult {
+  const shiftTicks = [-0.2, -0.1, -0.05, 0, 0.05, 0.1, 0.2];
+  const absTicks = [0, 0.2, 0.4, 0.6, 0.8, 1];
+  const rowTicks = params.axisMode === 'shift' ? shiftTicks : absTicks;
+  const colTicks = params.axisMode === 'shift' ? shiftTicks : absTicks;
+
+  if (params.mode === 'matrix') {
+    const { matrix, axisMode } = params;
+    const baseEval = evaluateDecisionTree(buildTreeFromMatrix(matrix));
+
+    if (matrix.states.length < 3 || !baseEval.valid) {
+      return {
+        supported: false,
+        axisMode,
+        rowAxisLabel: '',
+        colAxisLabel: '',
+        rowBaselineProb: 0,
+        colBaselineProb: 0,
+        rowTicks,
+        colTicks,
+        alternativeLabels: matrix.alternatives.map((a) => a.name),
+        baselineDecisionLabel: baseEval.bestRootDecisionLabel,
+        baselineEmvStar: baseEval.emvStar,
+        baselineEvpi: baseEval.evpi,
+        cells: [],
+        summary: {
+          feasibleCount: 0,
+          stableCount: 0,
+          stabilityPercent: 100,
+          minEmvStar: baseEval.emvStar,
+          maxEmvStar: baseEval.emvStar,
+          maxEvpi: baseEval.evpi,
+          peakEvpiRowProb: 0,
+          peakEvpiColProb: 0,
+        },
+      };
+    }
+
+    const rIdx = Math.max(0, Math.min(params.rowStateIndex, matrix.states.length - 1));
+    let cIdx = Math.max(0, Math.min(params.colStateIndex, matrix.states.length - 1));
+    if (cIdx === rIdx) {
+      cIdx = (rIdx + 1) % matrix.states.length;
+    }
+
+    const rBase = matrix.states[rIdx].probability;
+    const cBase = matrix.states[cIdx].probability;
+    const otherSum = matrix.states.reduce(
+      (s, st, i) => (i === rIdx || i === cIdx ? s : s + Math.max(0, st.probability)),
+      0
+    );
+    const otherCount = matrix.states.length - 2;
+
+    let feasibleCount = 0;
+    let stableCount = 0;
+    let minEmvStar = Infinity;
+    let maxEmvStar = -Infinity;
+    let maxEvpi = -Infinity;
+    let peakEvpiRowProb = rBase;
+    let peakEvpiColProb = cBase;
+
+    const cells: TwoWayMatrixCell[][] = rowTicks.map((rTick, rowIndex) =>
+      colTicks.map((cTick, colIndex) => {
+        const rawR = axisMode === 'shift' ? rBase + rTick : rTick;
+        const rawC = axisMode === 'shift' ? cBase + cTick : cTick;
+        const feasible =
+          rawR >= -1e-6 && rawC >= -1e-6 && rawR + rawC <= 1 + 1e-6;
+
+        const rowProb = Math.max(0, Math.min(1, Number(rawR.toFixed(4))));
+        const colProb = Math.max(0, Math.min(1, Number(rawC.toFixed(4))));
+        const isBaseline =
+          axisMode === 'shift'
+            ? Math.abs(rTick) < 1e-6 && Math.abs(cTick) < 1e-6
+            : Math.abs(rowProb - rBase) <= 0.05 && Math.abs(colProb - cBase) <= 0.05;
+
+        if (!feasible) {
+          return {
+            rowIndex,
+            colIndex,
+            rowValue: rTick,
+            colValue: cTick,
+            rowProb,
+            colProb,
+            feasible: false,
+            isBaseline: false,
+            emvStar: 0,
+            deltaEmvStar: 0,
+            eppi: 0,
+            evpi: 0,
+            bestAltIndex: 0,
+            bestAltLabel: '',
+            decisionSwitched: false,
+            altEmvs: [],
+            distributionSummary: [],
+          };
+        }
+
+        const rem = Math.max(0, 1 - rowProb - colProb);
+        const nextProbs = matrix.states.map((st, i) => {
+          if (i === rIdx) return rowProb;
+          if (i === cIdx) return colProb;
+          if (otherSum > 1e-9) return (Math.max(0, st.probability) / otherSum) * rem;
+          return otherCount > 0 ? rem / otherCount : 0;
+        });
+
+        const shiftedMatrix: PayoffMatrixInput = {
+          ...matrix,
+          states: matrix.states.map((st, i) => ({
+            ...st,
+            probability: Number(nextProbs[i].toFixed(4)),
+          })),
+        };
+        const res = evaluateDecisionTree(buildTreeFromMatrix(shiftedMatrix));
+        const altEmvs =
+          res.evaluatedRoot?.children.map((c) => cleanZero(c.totalFromParent)) ?? [];
+        const bestAltIndex = Math.max(
+          0,
+          res.evaluatedRoot?.children.findIndex((c) => c.id === res.evaluatedRoot?.optimalChildId) ??
+            0
+        );
+        const decisionSwitched = res.bestRootDecisionLabel !== baseEval.bestRootDecisionLabel;
+
+        feasibleCount++;
+        if (!decisionSwitched) stableCount++;
+        if (res.emvStar < minEmvStar) minEmvStar = res.emvStar;
+        if (res.emvStar > maxEmvStar) maxEmvStar = res.emvStar;
+        if (res.evpi > maxEvpi) {
+          maxEvpi = res.evpi;
+          peakEvpiRowProb = rowProb;
+          peakEvpiColProb = colProb;
+        }
+
+        return {
+          rowIndex,
+          colIndex,
+          rowValue: rTick,
+          colValue: cTick,
+          rowProb,
+          colProb,
+          feasible: true,
+          isBaseline,
+          emvStar: res.emvStar,
+          deltaEmvStar: cleanZero(res.emvStar - baseEval.emvStar),
+          eppi: res.eppi,
+          evpi: res.evpi,
+          bestAltIndex,
+          bestAltLabel: res.bestRootDecisionLabel,
+          decisionSwitched,
+          altEmvs,
+          distributionSummary: shiftedMatrix.states.map((st) => ({
+            label: st.name,
+            probability: st.probability,
+          })),
+        };
+      })
+    );
+
+    return {
+      supported: true,
+      axisMode,
+      rowAxisLabel: matrix.states[rIdx].name,
+      colAxisLabel: matrix.states[cIdx].name,
+      rowBaselineProb: rBase,
+      colBaselineProb: cBase,
+      rowTicks,
+      colTicks,
+      alternativeLabels: matrix.alternatives.map((a) => a.name),
+      baselineDecisionLabel: baseEval.bestRootDecisionLabel,
+      baselineEmvStar: baseEval.emvStar,
+      baselineEvpi: baseEval.evpi,
+      cells,
+      summary: {
+        feasibleCount,
+        stableCount,
+        stabilityPercent:
+          feasibleCount > 0 ? Number(((stableCount / feasibleCount) * 100).toFixed(1)) : 100,
+        minEmvStar: minEmvStar === Infinity ? baseEval.emvStar : minEmvStar,
+        maxEmvStar: maxEmvStar === -Infinity ? baseEval.emvStar : maxEmvStar,
+        maxEvpi: maxEvpi === -Infinity ? baseEval.evpi : maxEvpi,
+        peakEvpiRowProb,
+        peakEvpiColProb,
+      },
+    };
+  }
+
+  // Tree mode
+  const { tree, axisMode } = params;
+  const baseEval = evaluateDecisionTree(tree);
+  const chanceNodes = collectChanceNodes(tree);
+  const rowNode = chanceNodes.find((c) => c.id === params.rowChanceNodeId) ?? chanceNodes[0];
+  let colNode = chanceNodes.find((c) => c.id === params.colChanceNodeId) ?? chanceNodes[1] ?? chanceNodes[0];
+
+  const canRunTwoAxis =
+    baseEval.valid &&
+    rowNode &&
+    colNode &&
+    (rowNode.id !== colNode.id || rowNode.branches.length >= 3);
+
+  if (!canRunTwoAxis || !rowNode || !colNode) {
+    return {
+      supported: false,
+      axisMode,
+      rowAxisLabel: '',
+      colAxisLabel: '',
+      rowBaselineProb: 0,
+      colBaselineProb: 0,
+      rowTicks,
+      colTicks,
+      alternativeLabels: tree.children.map((c) => c.label),
+      baselineDecisionLabel: baseEval.bestRootDecisionLabel,
+      baselineEmvStar: baseEval.emvStar,
+      baselineEvpi: baseEval.evpi,
+      cells: [],
+      summary: {
+        feasibleCount: 0,
+        stableCount: 0,
+        stabilityPercent: 100,
+        minEmvStar: baseEval.emvStar,
+        maxEmvStar: baseEval.emvStar,
+        maxEvpi: baseEval.evpi,
+        peakEvpiRowProb: 0,
+        peakEvpiColProb: 0,
+      },
+    };
+  }
+
+  const rBrIdx = Math.max(0, Math.min(params.rowBranchIndex, rowNode.branches.length - 1));
+  let cBrIdx = Math.max(0, Math.min(params.colBranchIndex, colNode.branches.length - 1));
+  const sameNode = rowNode.id === colNode.id;
+  if (sameNode && cBrIdx === rBrIdx) {
+    cBrIdx = (rBrIdx + 1) % colNode.branches.length;
+  }
+
+  const rBase = rowNode.branches[rBrIdx].probability;
+  const cBase = colNode.branches[cBrIdx].probability;
+
+  let feasibleCount = 0;
+  let stableCount = 0;
+  let minEmvStar = Infinity;
+  let maxEmvStar = -Infinity;
+  let maxEvpi = -Infinity;
+  let peakEvpiRowProb = rBase;
+  let peakEvpiColProb = cBase;
+
+  const cells: TwoWayMatrixCell[][] = rowTicks.map((rTick, rowIndex) =>
+    colTicks.map((cTick, colIndex) => {
+      const rawR = axisMode === 'shift' ? rBase + rTick : rTick;
+      const rawC = axisMode === 'shift' ? cBase + cTick : cTick;
+      const feasible = sameNode
+        ? rawR >= -1e-6 && rawC >= -1e-6 && rawR + rawC <= 1 + 1e-6
+        : rawR >= -1e-6 && rawR <= 1 + 1e-6 && rawC >= -1e-6 && rawC <= 1 + 1e-6;
+
+      const rowProb = Math.max(0, Math.min(1, Number(rawR.toFixed(4))));
+      const colProb = Math.max(0, Math.min(1, Number(rawC.toFixed(4))));
+      const isBaseline =
+        axisMode === 'shift'
+          ? Math.abs(rTick) < 1e-6 && Math.abs(cTick) < 1e-6
+          : Math.abs(rowProb - rBase) <= 0.05 && Math.abs(colProb - cBase) <= 0.05;
+
+      if (!feasible) {
+        return {
+          rowIndex,
+          colIndex,
+          rowValue: rTick,
+          colValue: cTick,
+          rowProb,
+          colProb,
+          feasible: false,
+          isBaseline: false,
+          emvStar: 0,
+          deltaEmvStar: 0,
+          eppi: 0,
+          evpi: 0,
+          bestAltIndex: 0,
+          bestAltLabel: '',
+          decisionSwitched: false,
+          altEmvs: [],
+          distributionSummary: [],
+        };
+      }
+
+      const modifiedTree = sameNode
+        ? setTwoBranchesOnSameNode(tree, rowNode.id, rBrIdx, rowProb, cBrIdx, colProb)
+        : setNodeBranchProbability(
+            setNodeBranchProbability(tree, rowNode.id, rBrIdx, rowProb),
+            colNode.id,
+            cBrIdx,
+            colProb
+          );
+
+      const res = evaluateDecisionTree(modifiedTree);
+      const altEmvs =
+        res.evaluatedRoot?.children.map((c) => cleanZero(c.totalFromParent)) ?? [];
+      const bestAltIndex = Math.max(
+        0,
+        res.evaluatedRoot?.children.findIndex((c) => c.id === res.evaluatedRoot?.optimalChildId) ??
+          0
+      );
+      const decisionSwitched = res.bestRootDecisionLabel !== baseEval.bestRootDecisionLabel;
+
+      feasibleCount++;
+      if (!decisionSwitched) stableCount++;
+      if (res.emvStar < minEmvStar) minEmvStar = res.emvStar;
+      if (res.emvStar > maxEmvStar) maxEmvStar = res.emvStar;
+      if (res.evpi > maxEvpi) {
+        maxEvpi = res.evpi;
+        peakEvpiRowProb = rowProb;
+        peakEvpiColProb = colProb;
+      }
+
+      return {
+        rowIndex,
+        colIndex,
+        rowValue: rTick,
+        colValue: cTick,
+        rowProb,
+        colProb,
+        feasible: true,
+        isBaseline,
+        emvStar: res.emvStar,
+        deltaEmvStar: cleanZero(res.emvStar - baseEval.emvStar),
+        eppi: res.eppi,
+        evpi: res.evpi,
+        bestAltIndex,
+        bestAltLabel: res.bestRootDecisionLabel,
+        decisionSwitched,
+        altEmvs,
+        distributionSummary: [
+          { label: `${rowNode.label}: ${rowNode.branches[rBrIdx].label}`, probability: rowProb },
+          { label: `${colNode.label}: ${colNode.branches[cBrIdx].label}`, probability: colProb },
+        ],
+      };
+    })
+  );
+
+  return {
+    supported: true,
+    axisMode,
+    rowAxisLabel: `${rowNode.label} · ${rowNode.branches[rBrIdx].label}`,
+    colAxisLabel: `${colNode.label} · ${colNode.branches[cBrIdx].label}`,
+    rowBaselineProb: rBase,
+    colBaselineProb: cBase,
+    rowTicks,
+    colTicks,
+    alternativeLabels: tree.children.map((c) => c.label),
+    baselineDecisionLabel: baseEval.bestRootDecisionLabel,
+    baselineEmvStar: baseEval.emvStar,
+    baselineEvpi: baseEval.evpi,
+    cells,
+    summary: {
+      feasibleCount,
+      stableCount,
+      stabilityPercent:
+        feasibleCount > 0 ? Number(((stableCount / feasibleCount) * 100).toFixed(1)) : 100,
+      minEmvStar: minEmvStar === Infinity ? baseEval.emvStar : minEmvStar,
+      maxEmvStar: maxEmvStar === -Infinity ? baseEval.emvStar : maxEmvStar,
+      maxEvpi: maxEvpi === -Infinity ? baseEval.evpi : maxEvpi,
+      peakEvpiRowProb,
+      peakEvpiColProb,
+    },
+  };
+}
+
+
 

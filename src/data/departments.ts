@@ -138,13 +138,28 @@ export const DEPARTMENTS: Department[] = [
         to: '/departments/industrial-engineering/operations-research/queueing',
       },
       {
+        labelAr: 'موازنة خط التجميع (Takt Time & RPW)',
+        labelEn: 'Assembly Line Balancing (Takt & RPW)',
+        to: '/departments/industrial-engineering/calculators/line-balancing',
+      },
+      {
+        labelAr: 'ضبط الجودة وخرائط التحكم (SPC · X̄-R · Cpk)',
+        labelEn: 'SPC Process Capability & X̄-R Control Charts',
+        to: '/departments/industrial-engineering/calculators/spc',
+      },
+      {
+        labelAr: 'العمليات المستدامة وبصمة الكربون (CO₂e & LCA)',
+        labelEn: 'Sustainable Operations & Carbon Footprint (CO₂e)',
+        to: '/departments/industrial-engineering/calculators/sustainable-ie',
+      },
+      {
         labelAr: 'مختبر سلاسل الإمداد وخريطة شبكة التوزيع (EOQ + Network)',
         labelEn: 'Supply Chain Studio (EOQ & Network Map)',
         to: '/departments/industrial-engineering/supply-chain-logistics',
       },
       {
-        labelAr: 'حاسبات الهندسة الصناعية (EOQ · OEE · MTBF)',
-        labelEn: 'Industrial Calculators (EOQ · OEE · MTBF)',
+        labelAr: 'حاسبات الهندسة الصناعية الشاملة',
+        labelEn: 'Full Industrial Calculators Suite',
         to: '/departments/industrial-engineering/calculators',
       },
       {

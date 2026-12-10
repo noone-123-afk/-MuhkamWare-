@@ -15,6 +15,7 @@ import {
   METHODOLOGY_SPECS,
   type ToolMethodologyId,
 } from '../data/methodologySpecs';
+import { LatexEquationBox } from './LatexMath';
 
 interface MethodologyTransparencyButtonProps {
   toolId: ToolMethodologyId;
@@ -171,20 +172,14 @@ export const MethodologyTransparencyButton: React.FC<MethodologyTransparencyButt
 
                 <div className="space-y-3">
                   {spec.equations.map((eq, idx) => (
-                    <div key={idx} className="bg-[#FAF9F6] border border-[#E3E0D8] p-3.5 space-y-1.5">
-                      <div className="text-xs font-bold text-[#122D4A]">
-                        {idx + 1}. {isAr ? eq.nameAr : eq.nameEn}
-                      </div>
-                      <pre
-                        dir="ltr"
-                        className="font-mono-num text-xs bg-white border border-[#E3E0D8] px-3 py-2 text-[#0B5394] font-semibold overflow-x-auto whitespace-pre-wrap"
-                      >
-                        {eq.formula}
-                      </pre>
-                      <p className="text-[11.5px] text-[#4A5E73] leading-relaxed">
-                        {isAr ? eq.varsAr : eq.varsEn}
-                      </p>
-                    </div>
+                    <LatexEquationBox
+                      key={idx}
+                      title={`${idx + 1}. ${isAr ? eq.nameAr : eq.nameEn}`}
+                      latex={eq.latex ?? eq.formula}
+                      plainFormula={eq.formula}
+                      caption={isAr ? eq.varsAr : eq.varsEn}
+                      isAr={isAr}
+                    />
                   ))}
                 </div>
               </section>

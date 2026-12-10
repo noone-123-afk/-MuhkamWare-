@@ -87,6 +87,7 @@ export interface TranslationSchema {
     viewVideosSection: string;
     viewDiscussionsSection: string;
     viewQuizzesSection: string;
+    viewAboutSection: string;
     ieSubSectionTitle: string;
     ieSubSectionSubtitle: string;
     pillarsSectionTitle: string;
@@ -148,7 +149,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationSchema> = {
     meta: {
       title: 'مُحْكَمْوِير | MuhkamWare — الهندسة في كل حل',
       description:
-        'منصة مُحْكَمْوِير (MuhkamWare) ثنائية اللغة للأقسام الإدارية والهندسية: المحاسبة، إدارة الأعمال، الموارد البشرية، الهندسة الصناعية، والتسويق والمبيعات.',
+        'منصة مُحْكَمْوِير (MuhkamWare) مجانية تماماً 100% ثنائية اللغة للأقسام الإدارية والهندسية: المحاسبة، إدارة الأعمال، الموارد البشرية، الهندسة الصناعية، والتسويق والمبيعات.',
     },
     brand: {
       wordmark: 'مُحْكَمْوِير',
@@ -170,7 +171,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationSchema> = {
     home: {
       heroHeadline: 'مُحْكَمْوِير — بنية معيارية للأقسام الإدارية والهندسية',
       heroDescription:
-        'منصة ثنائية اللغة (عربي / إنجليزي) مبنية على خمسة أقسام رئيسية متخصصة: المحاسبة، إدارة الأعمال، الموارد البشرية، الهندسة الصناعية، والتسويق والمبيعات. كل نموذج مزوّد بفصل صارم بين المدخلات والمعادلات وأوراق فحص ذاتي موثقة.',
+        'منصة مجانية تماماً 100% ثنائية اللغة (عربي / إنجليزي) بدون اشتراكات أو رسوم أو تسجيل دخول، مبنية على خمسة أقسام رئيسية متخصصة: المحاسبة، إدارة الأعمال، الموارد البشرية، الهندسة الصناعية، والتسويق والمبيعات. كل نموذج مزوّد بفصل صارم بين المدخلات والمعادلات وأوراق فحص ذاتي موثقة.',
       heroCta: 'استعراض الأقسام الرئيسية',
       heroAuditCta: 'منهجية التدقيق والمعايير',
       quickGoalHeading: 'دليل التوجيه السريع: ما الذي تريد إنجازه الآن؟',
@@ -235,6 +236,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationSchema> = {
       viewVideosSection: 'الفيديوهات التعليمية',
       viewDiscussionsSection: 'غرف النقاش (طلاب ومهندسون)',
       viewQuizzesSection: 'الاختبارات الذاتية',
+      viewAboutSection: 'من نحن',
       ieSubSectionTitle: 'القسم الفرعي: الهندسة الصناعية',
       ieSubSectionSubtitle: 'البنية المعرفية الكاملة: الركائز العلمية السبع، المحاور السبعة وتخصصاتها الـ 19، البرامج المتخصصة، ونماذج Excel التطبيقية.',
       pillarsSectionTitle: 'الركائز العلمية السبع المشتركة',
@@ -287,7 +289,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationSchema> = {
       profileTitle: 'الملف المهني: الوظيفة والهدف، الأهمية، المهام اليومية، بيئة العمل، البرامج، والشهادات',
     },
     footer: {
-      rights: 'الهندسة في كل حل',
+      rights: 'الهندسة في كل حل · منصة مجانية تماماً 100% للجميع',
       switchLangPrompt: 'English',
     },
   },
@@ -295,7 +297,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationSchema> = {
     meta: {
       title: 'MuhkamWare | مُحْكَمْوِير — Precision in Every Solution',
       description:
-        'MuhkamWare bilingual platform for Accounting, Business Administration, Human Resources, Industrial Engineering, and Marketing & Sales.',
+        'MuhkamWare is a 100% free bilingual platform for Accounting, Business Administration, Human Resources, Industrial Engineering, and Marketing & Sales.',
     },
     brand: {
       wordmark: 'MuhkamWare',
@@ -317,7 +319,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationSchema> = {
     home: {
       heroHeadline: 'MuhkamWare — Structured Architecture for Business & Engineering',
       heroDescription:
-        'A bilingual (Arabic / English) platform organized into five dedicated departments: Accounting, Business Administration, Human Resources, Industrial Engineering, and Marketing & Sales. Every model separates editable inputs from locked formulas with built-in audit checks.',
+        'A 100% free bilingual (Arabic / English) platform with no fees, subscriptions, or sign-up required, organized into five dedicated departments: Accounting, Business Administration, Human Resources, Industrial Engineering, and Marketing & Sales. Every model separates editable inputs from locked formulas with built-in audit checks.',
       heroCta: 'Explore Main Departments',
       heroAuditCta: 'Audit & Standards Methodology',
       quickGoalHeading: 'Quick Goal Navigator: What would you like to calculate today?',
@@ -382,6 +384,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationSchema> = {
       viewVideosSection: 'Video Lectures',
       viewDiscussionsSection: 'Discussion Rooms',
       viewQuizzesSection: 'Self-Assessment Quizzes',
+      viewAboutSection: 'About Us',
       ieSubSectionTitle: 'Sub-Section: Industrial Engineering',
       ieSubSectionSubtitle: 'Complete engineering specification: 7 scientific pillars, 7 main axes with 19 sub-specialties, specialized software tools, and Excel models.',
       pillarsSectionTitle: 'The 7 Common Scientific Pillars',
@@ -434,7 +437,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationSchema> = {
       profileTitle: 'Specialist Profile: Role, Importance, Daily Tasks, Work Environment, Software & Certifications',
     },
     footer: {
-      rights: 'Precision in Every Solution',
+      rights: 'Precision in Every Solution · 100% Free & Open Access',
       switchLangPrompt: 'العربية',
     },
   },

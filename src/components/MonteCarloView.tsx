@@ -23,6 +23,10 @@ import {
   VVCertificateStrip,
 } from './MethodologyTransparencyButton';
 import { AuditReportExportButton } from './AuditReportExportButton';
+import {
+  MonteCarloDistributionChart,
+  type DistributionChartBin,
+} from './MonteCarloDistributionChart';
 
 type ProductTab = 'tool' | 'excel' | 'overview';
 
@@ -55,10 +59,24 @@ export const MonteCarloView: React.FC = () => {
     [scenarioB]
   );
 
-  const maxHistCount = useMemo(
-    () => Math.max(1, ...result.histogram.map((b) => b.count)),
-    [result.histogram]
-  );
+  const chartBins = useMemo<DistributionChartBin[]>(() => {
+    let cumCount = 0;
+    const total = Math.max(1, input.trials);
+    return result.histogram.map((b, idx) => {
+      cumCount += b.count;
+      return {
+        index: idx,
+        min: b.min,
+        max: b.max,
+        label: b.label,
+        count: b.count,
+        pct: Math.round((b.count / total) * 1000) / 10,
+        cumulativePct: Math.round((cumCount / total) * 1000) / 10,
+        isRiskZone: b.isNegative,
+        isThresholdBin: b.min <= 0 && b.max >= 0,
+      };
+    });
+  }, [result.histogram, input.trials]);
 
   const updateVar = (
     key: 'demand' | 'price' | 'varCost',
@@ -880,37 +898,32 @@ export const MonteCarloView: React.FC = () => {
 
               {/* Histogram & Tornado Sensitivity */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <section className="lg:col-span-7 bg-white border border-[#E3E0D8] p-6 space-y-5">
-                  <div className="flex items-center justify-between">
+                <section className="lg:col-span-7 bg-white border border-[#E3E0D8] p-6 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#EFECE4]">
                     <h3 className="text-lg font-bold text-[#122D4A]">
-                      {isAr ? 'توزيع الأرباح والخسائر عبر التجارب' : 'Simulated Profit Distribution Histogram'}
+                      {isAr ? 'منحنى توزيع الأرباح والخسائر عبر التجارب' : 'Simulated Profit Distribution Curve'}
                     </h3>
-                    <span className="text-xs text-[#C5221F] font-medium">
-                      {isAr ? 'الأحمر = نطاق خسارة' : 'Crimson = Loss Region'}
-                    </span>
                   </div>
-                  <div className="grid grid-cols-12 gap-2 items-end h-52 pt-4">
-                    {result.histogram.map((bin, idx) => {
-                      const heightPct = (bin.count / maxHistCount) * 100;
-                      return (
-                        <div key={idx} className="flex flex-col items-center h-full justify-end">
-                          <span className="text-[10px] font-mono-num text-[#5A6B7C] mb-1">
-                            {bin.count > 0 ? bin.count : ''}
-                          </span>
-                          <div
-                            className={`w-full transition-all ${
-                              bin.isNegative ? 'bg-[#C5221F]' : 'bg-[#122D4A]'
-                            }`}
-                            style={{ height: `${Math.max(bin.count > 0 ? 4 : 0, heightPct)}%` }}
-                            title={`${Math.round(bin.min)} .. ${Math.round(bin.max)}: ${bin.count}`}
-                          />
-                          <span className="text-[10px] font-mono-num text-[#5A6B7C] mt-1.5" dir="ltr">
-                            {bin.label}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
+                  <MonteCarloDistributionChart
+                    bins={chartBins}
+                    animationKey={`or-${input.trials}-${input.seedValue ?? 'fixed'}-${Math.round(result.meanProfit)}-${Math.round(result.stdDev)}`}
+                    totalTrials={input.trials}
+                    thresholdValue={0}
+                    thresholdLabel={isAr ? 'التعادل = 0' : 'Break-Even = 0'}
+                    meanValue={result.meanProfit}
+                    meanLabel={`μ = ${Math.round(result.meanProfit).toLocaleString('en-US')}`}
+                    safeLegendLabel={isAr ? 'منطقة الربح > 0' : 'Profit Zone > 0'}
+                    riskLegendLabel={isAr ? 'منطقة الخسارة ≤ 0' : 'Loss Zone ≤ 0'}
+                    curveLegendLabel={isAr ? 'منحنى الكثافة' : 'Density Curve'}
+                    minAxisLabel={`Min: ${Math.round(result.minProfit).toLocaleString('en-US')}`}
+                    maxAxisLabel={`Max: ${Math.round(result.maxProfit).toLocaleString('en-US')}`}
+                    centerSummaryLabel={`P5 = ${Math.round(result.p5).toLocaleString('en-US')} | Median = ${Math.round(result.median).toLocaleString('en-US')} | P95 = ${Math.round(result.p95).toLocaleString('en-US')}`}
+                    isAr={isAr}
+                    safeZoneTextAr="ربح صافي"
+                    safeZoneTextEn="Net Profit"
+                    riskZoneTextAr="خسارة"
+                    riskZoneTextEn="Loss Region"
+                  />
                 </section>
 
                 <section className="lg:col-span-5 bg-white border border-[#E3E0D8] p-6 space-y-5">

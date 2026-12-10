@@ -23,6 +23,7 @@ import { AuditMethodologyView } from './components/AuditMethodologyView';
 import { BrandLogo } from './components/BrandLogo';
 import { DecisionTreeEvpiView } from './components/DecisionTreeEvpiView';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { ExecutiveKpiSummaryCard } from './components/ExecutiveKpiSummaryCard';
 import { IEDownloadsHub } from './components/IEDownloadsHub';
 import { IndustrialCalculators } from './components/IndustrialCalculators';
 import { IndustrialEngineeringView } from './components/IndustrialEngineeringView';
@@ -80,7 +81,10 @@ const HomeView: React.FC = () => {
     QUICK_GOAL_ROUTES.find((g) => g.id === selectedGoalId) ?? QUICK_GOAL_ROUTES[0];
 
   return (
-    <div className="max-w-[1200px] mx-auto px-6 py-10 lg:py-14 space-y-14">
+    <div className="max-w-[1200px] mx-auto px-6 py-10 lg:py-14 space-y-12">
+      {/* Executive KPI Summary Card: Active Models & Audit Readiness */}
+      <ExecutiveKpiSummaryCard />
+
       {/* Hero Section: Editorial Title + Compact Brand & Live Engineering Preview Frame */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch pb-12 border-b border-[#E3E0D8]">
         <div className="lg:col-span-7 flex flex-col justify-center">
@@ -90,6 +94,10 @@ const HomeView: React.FC = () => {
             </span>
             <span aria-hidden="true" className="mx-2">·</span>
             <span>{t.brand.tagline}</span>
+            <span aria-hidden="true" className="mx-2">·</span>
+            <span className="font-semibold text-[#137333]">
+              {isAr ? 'مجاني تماماً 100% بدون اشتراك' : '100% Free & Open Access'}
+            </span>
           </p>
 
           <h1
@@ -120,6 +128,12 @@ const HomeView: React.FC = () => {
               <span>{t.home.heroAuditCta}</span>
             </Link>
           </div>
+
+          <p className="mt-4 text-xs font-semibold text-[#137333]">
+            {isAr
+              ? 'موقع مجاني تماماً 100% — جميع الحاسبات الهندسية، نماذج Excel (.xlsx)، وتقارير التدقيق PDF متاحة مجاناً بدون رسوم أو اشتراكات أو تسجيل دخول.'
+              : '100% Free Forever — All engineering calculators, .xlsx workbooks, and PDF audit reports are completely free with no fees, subscriptions, or sign-up.'}
+          </p>
         </div>
 
         {/* Compact Brand Frame + Live Engineering Model Snapshot */}
@@ -142,8 +156,8 @@ const HomeView: React.FC = () => {
                 </p>
                 <p className="text-[11px] text-[#5A6B7C] mt-1 font-mono-num">
                   {isAr
-                    ? '6 أدوات تفاعلية + ملفات Excel مدققة'
-                    : '6 Live Calculators + Audited .xlsx Workbooks'}
+                    ? 'مجاني 100% · حاسبات تفاعلية + ملفات Excel مدققة'
+                    : '100% Free · Live Calculators + Audited .xlsx Workbooks'}
                 </p>
               </div>
             </div>
@@ -729,8 +743,16 @@ const LocalizedShell: React.FC = () => {
             element={<IndustrialCalculators initialCalculator="spc" standalone />}
           />
           <Route
+            path="departments/industrial-engineering/calculators/line-balancing"
+            element={<IndustrialCalculators initialCalculator="line-balancing" standalone />}
+          />
+          <Route
             path="departments/industrial-engineering/calculators/sustainable-ie"
             element={<IndustrialCalculators initialCalculator="sustainable" standalone />}
+          />
+          <Route
+            path="departments/industrial-engineering/calculators/monte-carlo-batch"
+            element={<IndustrialCalculators initialCalculator="monte-carlo-batch" standalone />}
           />
           <Route
             path="departments/industrial-engineering/sustainable-ie"
@@ -739,6 +761,10 @@ const LocalizedShell: React.FC = () => {
           <Route
             path="departments/industrial-engineering/manufacturing-production/oee-calculator"
             element={<IndustrialCalculators initialCalculator="oee" standalone />}
+          />
+          <Route
+            path="departments/industrial-engineering/manufacturing-production/line-balancing"
+            element={<IndustrialCalculators initialCalculator="line-balancing" standalone />}
           />
           <Route
             path="departments/industrial-engineering/supply-chain-logistics"

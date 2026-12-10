@@ -21,6 +21,7 @@ import {
   VVCertificateStrip,
 } from './MethodologyTransparencyButton';
 import { AuditReportExportButton } from './AuditReportExportButton';
+import { LatexEquationBox } from './LatexMath';
 import {
   applyMatrixProbabilityOverrides,
   applyTreeChanceOverrides,
@@ -45,6 +46,13 @@ import {
 } from '../utils/decisionTreeSolver';
 import { downloadDecisionTreeWorkbook } from '../utils/decisionTreeExcel';
 import { D3DecisionTreeDiagram } from './D3DecisionTreeDiagram';
+import { ChkSheetPanel } from './ChkSheetPanel';
+import { DecisionSensitivityMatrix } from './DecisionSensitivityMatrix';
+import {
+  buildChkSuite,
+  evaluateChk01ProbabilitySum,
+  evaluateChk05NonNegativity,
+} from '../utils/chkEngine';
 
 type ActiveTab = 'workspace' | 'formulas' | 'methodology';
 type BuilderMode = 'matrix' | 'tree';
@@ -863,6 +871,41 @@ export const DecisionTreeEvpiView: React.FC = () => {
     [matrix.states]
   );
 
+  const decisionChkReport = useMemo(() => {
+    if (builderMode === 'matrix') {
+      return buildChkSuite([
+        evaluateChk01ProbabilitySum(
+          matrix.states.map((st) => st.probability),
+          isAr ? 'عملة موحدة' : 'Unified Currency'
+        ),
+        evaluateChk05NonNegativity(
+          matrix.alternatives.map((alt, i) => ({
+            labelAr: `التكلفة الأولية (${alt.name || i + 1})`,
+            labelEn: `Upfront Cost (${alt.name || i + 1})`,
+            value: alt.upfrontCost,
+          }))
+        ),
+      ]);
+    }
+    const offendingNode = treeChanceNodes.find((cn) => {
+      const s = cn.branches.reduce((acc, b) => acc + (Number.isFinite(b.probability) ? b.probability : Number.NaN), 0);
+      return !Number.isFinite(s) || Math.abs(s - 1) > 0.001;
+    });
+    const targetNode = offendingNode ?? treeChanceNodes[0];
+    const probs = targetNode ? targetNode.branches.map((b) => b.probability) : [1];
+    return buildChkSuite([
+      evaluateChk01ProbabilitySum(probs, isAr ? 'عملة موحدة' : 'Unified Currency'),
+      evaluateChk05NonNegativity([
+        {
+          labelAr: 'عقد النهاية (Terminal Nodes)',
+          labelEn: 'Terminal Nodes Count',
+          value: analysis.terminalCount,
+          strictlyPositive: true,
+        },
+      ]),
+    ]);
+  }, [builderMode, matrix.states, matrix.alternatives, treeChanceNodes, analysis.terminalCount, isAr]);
+
   const updateUserMatrix = (updater: (prev: PayoffMatrixInput) => PayoffMatrixInput) => {
     setActivePreset('custom');
     setMatrix(updater);
@@ -1227,6 +1270,76 @@ export const DecisionTreeEvpiView: React.FC = () => {
       setCustomTree(simulatedTree);
       setTreeChanceDeltas({});
     }
+  };
+
+  const handleApplyMatrixDistribution = (nextProbs: number[]) => {
+    setMatrixStateDeltas({});
+    updateUserMatrix((prev) => {
+      if (prev.states.length !== nextProbs.length || prev.states.length === 0) return prev;
+      const rounded = nextProbs.map((p) => Number(Math.max(0, Math.min(1, p)).toFixed(4)));
+      const sumExceptLast = rounded.slice(0, -1).reduce((s, p) => s + p, 0);
+      rounded[rounded.length - 1] = Number(Math.max(0, 1 - sumExceptLast).toFixed(4));
+      return {
+        ...prev,
+        states: prev.states.map((st, idx) => ({
+          ...st,
+          probability: rounded[idx] ?? st.probability,
+        })),
+      };
+    });
+  };
+
+  const handleApplyTreeDistribution = (
+    updates: { chanceNodeId: string; branchIndex: number; targetProb: number }[]
+  ) => {
+    if (updates.length === 0) return;
+    setTreeChanceDeltas({});
+    setActivePreset('custom');
+
+    const applyUpdatesRecursive = (node: DecisionTreeNode): DecisionTreeNode => {
+      const nodeUpdates = updates.filter((u) => u.chanceNodeId === node.id);
+      let nextChildren = node.children.map((ch) => applyUpdatesRecursive(ch));
+
+      if (node.type === 'chance' && nodeUpdates.length > 0 && nextChildren.length >= 2) {
+        const pinnedMap = new Map<number, number>();
+        for (const u of nodeUpdates) {
+          if (u.branchIndex >= 0 && u.branchIndex < nextChildren.length) {
+            pinnedMap.set(u.branchIndex, Math.max(0, Math.min(1, u.targetProb)));
+          }
+        }
+        const pinnedSum = Array.from(pinnedMap.values()).reduce((s, p) => s + p, 0);
+        const rem = Math.max(0, 1 - pinnedSum);
+        const unpinnedIndices = nextChildren
+          .map((_, idx) => idx)
+          .filter((idx) => !pinnedMap.has(idx));
+        const otherSum = unpinnedIndices.reduce(
+          (s, idx) => s + Math.max(0, nextChildren[idx].probability),
+          0
+        );
+
+        const rawProbs = nextChildren.map((ch, idx) => {
+          if (pinnedMap.has(idx)) return pinnedMap.get(idx)!;
+          if (otherSum > 1e-9) return (Math.max(0, ch.probability) / otherSum) * rem;
+          return unpinnedIndices.length > 0 ? rem / unpinnedIndices.length : 0;
+        });
+
+        const rounded = rawProbs.map((p) => Number(p.toFixed(4)));
+        const sumExceptLast = rounded.slice(0, -1).reduce((s, p) => s + p, 0);
+        rounded[rounded.length - 1] = Number(Math.max(0, 1 - sumExceptLast).toFixed(4));
+
+        nextChildren = nextChildren.map((ch, idx) => ({
+          ...ch,
+          probability: rounded[idx],
+        }));
+      }
+
+      return {
+        ...node,
+        children: nextChildren,
+      };
+    };
+
+    setCustomTree((prev) => applyUpdatesRecursive(prev));
   };
 
   const handleDownload = async () => {
@@ -2036,6 +2149,9 @@ export const DecisionTreeEvpiView: React.FC = () => {
             )}
           </section>
 
+          {/* Documented Self-Check Sheet (CHK Sheet) */}
+          <ChkSheetPanel report={decisionChkReport} compact />
+
           {/* Live D3 Graphical Decision Tree + Executive Decision Brief */}
           {analysis.evaluatedRoot && (
             <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -2803,6 +2919,18 @@ export const DecisionTreeEvpiView: React.FC = () => {
                 </section>
               )}
 
+              {/* Probability Distribution Sensitivity Analysis Matrix */}
+              <DecisionSensitivityMatrix
+                builderMode={builderMode}
+                matrix={matrix}
+                customTree={customTree}
+                analysis={analysis}
+                isAr={isAr}
+                onApplyMatrixDistribution={handleApplyMatrixDistribution}
+                onApplyTreeDistribution={handleApplyTreeDistribution}
+                onSwitchToMultiDimPreset={(preset) => loadPreset(preset)}
+              />
+
               {/* Probability Sensitivity Analysis Table & Chart (Both Matrix and Tree Modes) */}
               {tableSensitivity.points.length > 0 && (
                 <section className="bg-white border border-[#E3E0D8] p-6 space-y-6">
@@ -3098,6 +3226,24 @@ export const DecisionTreeEvpiView: React.FC = () => {
       {/* TAB 2: Mathematical Formulas & Excel Logic */}
       {activeTab === 'formulas' && (
         <div className="space-y-6 pt-8">
+          <section className="bg-white border border-[#E3E0D8] p-7 space-y-4">
+            <h2 className="text-lg font-bold text-[#122D4A]">
+              {isAr ? 'الصياغة الرياضية البايزية (LaTeX)' : 'Bayesian Decision Mathematical Formulations (LaTeX)'}
+            </h2>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <LatexEquationBox
+                title={isAr ? '1. القيمة النقدية المتوقعة (EMV*)' : '1. Expected Monetary Value (EMV*)'}
+                latex={String.raw`\text{EMV}(A_i) = \sum_{j=1}^{m} P(S_j)\cdot V_{ij} \quad \Big| \quad \text{EMV}^* = \max_{i}\,\text{EMV}(A_i)`}
+                isAr={isAr}
+              />
+              <LatexEquationBox
+                title={isAr ? '2. قيمة المعلومات التامة (EPPI & EVPI)' : '2. Perfect Information Valuation (EPPI & EVPI)'}
+                latex={String.raw`\text{EPPI} = \sum_{j=1}^{m} P(S_j)\,\max_{i}\!\big(V_{ij}\big) \quad \Big| \quad \text{EVPI} = \text{EPPI} - \text{EMV}^*`}
+                isAr={isAr}
+              />
+            </div>
+          </section>
+
           <section className="bg-white border border-[#E3E0D8] p-7 space-y-4">
             <h2 className="text-lg font-bold text-[#122D4A]">
               {isAr ? 'معادلات حساب EMV و EPPI و EVPI في Excel' : 'Native Excel Formulas for EMV, EPPI & EVPI'}

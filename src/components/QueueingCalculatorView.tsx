@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import Decimal from 'decimal.js';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -26,6 +27,14 @@ import {
   VVCertificateStrip,
 } from './MethodologyTransparencyButton';
 import { AuditReportExportButton } from './AuditReportExportButton';
+import { ChkSheetPanel } from './ChkSheetPanel';
+import { LatexEquationBox } from './LatexMath';
+import {
+  buildChkSuite,
+  evaluateChk03QueueStability,
+  evaluateChk04UnitConsistency,
+  evaluateChk05NonNegativity,
+} from '../utils/chkEngine';
 
 type ActiveTab = 'mmc' | 'mm1' | 'reverse' | 'formulas';
 
@@ -52,6 +61,58 @@ export const QueueingCalculatorView: React.FC = () => {
     () => findMaxArrivalRate(revAgents, revServiceMin, revMaxWaitMin),
     [revAgents, revServiceMin, revMaxWaitMin]
   );
+
+  const mmcChkReport = useMemo(() => {
+    const muPerMin =
+      Number.isFinite(mmcInput.serviceTimeMin) && mmcInput.serviceTimeMin > 0
+        ? new Decimal(1).div(mmcInput.serviceTimeMin).toNumber()
+        : Number.NaN;
+    const servers = mmcResult.recommendedC ?? mmcResult.minStableC ?? 1;
+    return buildChkSuite([
+      evaluateChk03QueueStability({
+        lambda: mmcInput.lambdaPerMin,
+        mu: muPerMin,
+        servers,
+      }),
+      evaluateChk04UnitConsistency({
+        inputUnitLabelAr: 'معدل/دقيقة + زمن خدمة (د) + SLA (ث)',
+        inputUnitLabelEn: 'Arrivals/min + Service (min) + SLA (sec)',
+        normalizedUnitLabelAr: 'دقيقة موحدة (min⁻¹)',
+        normalizedUnitLabelEn: 'Unified per-minute (min⁻¹)',
+        isNormalized:
+          Number.isFinite(mmcInput.lambdaPerMin) &&
+          Number.isFinite(mmcInput.serviceTimeMin) &&
+          mmcInput.serviceTimeMin > 0,
+      }),
+      evaluateChk05NonNegativity([
+        { labelAr: 'معدل الوصول λ', labelEn: 'Arrival Rate λ', value: mmcInput.lambdaPerMin, strictlyPositive: true },
+        { labelAr: 'متوسط زمن الخدمة', labelEn: 'Service Time', value: mmcInput.serviceTimeMin, strictlyPositive: true },
+        { labelAr: 'الانتظار المستهدف', labelEn: 'Target Wait', value: mmcInput.targetTimeMin },
+        { labelAr: 'معامل التغيب', labelEn: 'Shrinkage', value: mmcInput.shrinkage },
+      ]),
+    ]);
+  }, [mmcInput, mmcResult.recommendedC, mmcResult.minStableC]);
+
+  const mm1ChkReport = useMemo(() => {
+    return buildChkSuite([
+      evaluateChk03QueueStability({
+        lambda: mm1Input.lambda,
+        mu: mm1Input.mu,
+        servers: 1,
+      }),
+      evaluateChk04UnitConsistency({
+        inputUnitLabelAr: 'عميل/ساعة (λ, μ)',
+        inputUnitLabelEn: 'Customers/hour (λ, μ)',
+        normalizedUnitLabelAr: 'عميل/ساعة + دقائق (×60)',
+        normalizedUnitLabelEn: 'Hourly rates + W/Wq in min (×60)',
+        isNormalized: Number.isFinite(mm1Input.lambda) && Number.isFinite(mm1Input.mu) && mm1Input.mu > 0,
+      }),
+      evaluateChk05NonNegativity([
+        { labelAr: 'معدل الوصول λ', labelEn: 'Arrival Rate λ', value: mm1Input.lambda },
+        { labelAr: 'معدل الخدمة μ', labelEn: 'Service Rate μ', value: mm1Input.mu, strictlyPositive: true },
+      ]),
+    ]);
+  }, [mm1Input]);
 
   const handleDownload = async () => {
     setDownloading(true);
@@ -505,6 +566,8 @@ export const QueueingCalculatorView: React.FC = () => {
             </div>
           </section>
 
+          <ChkSheetPanel report={mmcChkReport} compact />
+
           {!mmcResult.valid || mmcResult.errorCode === 'TARGET_UNREACHABLE_100' ? (
             <div className="bg-[#FCE8E6] border border-[#F2B8B5] p-6 flex items-start gap-3 text-[#C5221F]">
               <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
@@ -770,6 +833,8 @@ export const QueueingCalculatorView: React.FC = () => {
             </div>
           </section>
 
+          <ChkSheetPanel report={mm1ChkReport} compact />
+
           {!mm1Result.valid ? (
             <div className="bg-[#FCE8E6] border border-[#F2B8B5] p-6 flex items-start gap-3 text-[#C5221F]">
               <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
@@ -839,6 +904,14 @@ export const QueueingCalculatorView: React.FC = () => {
                 <p className="text-2xl font-bold font-mono-num text-[#122D4A]">
                   {mm1Result.Wq_minutes.toFixed(1)} {isAr ? 'د' : 'min'}
                 </p>
+              </div>
+              <div className="lg:col-span-5 bg-[#FAF9F6] border border-[#E3E0D8] px-4 py-3 text-xs flex flex-wrap items-center justify-between gap-2 text-[#122D4A]">
+                <span className="font-bold">
+                  {isAr ? 'التحقق عبر قانون ليتل (Little’s Law):' : 'Little’s Law Parity Verification:'}
+                </span>
+                <span className="font-mono-num" dir="ltr">
+                  L = λ · W = {mm1Input.lambda} × {(mm1Result.W_hours).toFixed(4)}h = {mm1Result.L.toFixed(3)} · Lq = λ · Wq = {mm1Result.Lq.toFixed(3)}
+                </span>
               </div>
             </section>
           )}
@@ -967,6 +1040,28 @@ export const QueueingCalculatorView: React.FC = () => {
       {/* TAB 4: Formulas & Limits */}
       {activeTab === 'formulas' && (
         <div className="space-y-6 pt-8">
+          <section className="bg-white border border-[#E3E0D8] p-7 space-y-4">
+            <h2 className="text-lg font-bold text-[#122D4A]">
+              {isAr
+                ? 'المعادلات الرياضية لنموذج M/M/s Erlang-C وقانون ليتل (LaTeX)'
+                : 'M/M/s Erlang-C & Little’s Law Mathematical Formulations (LaTeX)'}
+            </h2>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <LatexEquationBox
+                title={isAr ? '1. الاستغلال واحتمال الخلو P₀' : '1. Utilization & Idle Probability P₀'}
+                latex={String.raw`\rho = \frac{\lambda}{s\,\mu} < 1 \quad \Big| \quad P_0 = \left[ \sum_{n=0}^{s-1} \frac{a^n}{n!} + \frac{a^s}{s!\,(1 - \rho)} \right]^{-1}`}
+                caption={isAr ? 'حيث a = λ / μ تمثل حمل المرور بوحدة إيرلانج' : 'Where a = λ / μ denotes offered traffic intensity in Erlangs'}
+                isAr={isAr}
+              />
+              <LatexEquationBox
+                title={isAr ? '2. احتمال الانتظار ومتوسط الطول والزمن' : '2. Delay Probability & Little’s Law Metrics'}
+                latex={String.raw`P_w = \frac{a^s}{s!\,(1-\rho)}P_0 \quad \Big| \quad L_q = \frac{P_w\,\rho}{1-\rho} \quad \Big| \quad W_q = \frac{L_q}{\lambda}`}
+                caption={isAr ? 'الزمن الكلي بالنظام W_s = W_q + 1/μ' : 'Total time in system W_s = W_q + 1/μ'}
+                isAr={isAr}
+              />
+            </div>
+          </section>
+
           <section className="bg-white border border-[#E3E0D8] p-7 space-y-4">
             <h2 className="text-lg font-bold text-[#122D4A]">
               {isAr

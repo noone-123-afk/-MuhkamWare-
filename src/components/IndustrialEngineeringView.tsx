@@ -28,6 +28,7 @@ import { IEVideoLibrary } from './IEVideoLibrary';
 import { IEDiscussionRooms } from './IEDiscussionRooms';
 import { IEQuizStudio } from './IEQuizStudio';
 import { AppliedCapstoneView } from './AppliedCapstoneView';
+import { IEAboutUsSection } from './IEAboutUsSection';
 
 type EncyclopediaViewMode =
   | 'all'
@@ -41,7 +42,8 @@ type EncyclopediaViewMode =
   | 'quizzes'
   | 'courses'
   | 'certs'
-  | 'tools';
+  | 'tools'
+  | 'about';
 type CoursePricingFilter = 'all' | CoursePricingType;
 type CertLevelFilter = 'all' | 'beginner' | 'intermediate' | 'advanced';
 
@@ -209,6 +211,7 @@ export const IndustrialEngineeringView: React.FC = () => {
   const showQuizzes = viewMode === 'all' || viewMode === 'quizzes';
   const showCourses = viewMode === 'all' || viewMode === 'courses';
   const showCerts = viewMode === 'all' || viewMode === 'certs';
+  const showAbout = viewMode === 'all' || viewMode === 'about';
 
   const resetAllFilters = () => {
     setQuery('');
@@ -228,7 +231,7 @@ export const IndustrialEngineeringView: React.FC = () => {
       {
         id: 'all',
         to: '/departments/industrial-engineering/calculators',
-        label: isAr ? 'جميع الحاسبات (5)' : 'All Calculators (5)',
+        label: isAr ? 'جميع الحاسبات (8)' : 'All Calculators (8)',
       },
       {
         id: 'eoq',
@@ -236,9 +239,24 @@ export const IndustrialEngineeringView: React.FC = () => {
         label: isAr ? '3.1 حاسبة EOQ' : '3.1 EOQ Calculator',
       },
       {
+        id: 'monte-carlo-batch',
+        to: CALCULATOR_ROUTE_META['monte-carlo-batch'].shortRoutePath,
+        label: isAr ? '1.2 محاكاة مونت كارلو للدفعات' : '1.2 Monte Carlo Batch',
+      },
+      {
         id: 'oee',
         to: CALCULATOR_ROUTE_META.oee.shortRoutePath,
         label: isAr ? '2.1 حاسبة OEE' : '2.1 OEE Calculator',
+      },
+      {
+        id: 'line-balancing',
+        to: CALCULATOR_ROUTE_META['line-balancing'].shortRoutePath,
+        label: isAr ? '2.2 موازنة خط التجميع' : '2.2 Line Balancing',
+      },
+      {
+        id: 'spc',
+        to: CALCULATOR_ROUTE_META.spc.shortRoutePath,
+        label: isAr ? '4.1 ضبط الجودة SPC' : '4.1 SPC & X̄-R',
       },
       {
         id: 'mtbf',
@@ -320,6 +338,7 @@ export const IndustrialEngineeringView: React.FC = () => {
               { id: 'courses', label: t.ie.viewCoursesSection },
               { id: 'certs', label: t.ie.viewCertsSection },
               { id: 'tools', label: t.ie.viewToolsSection },
+              { id: 'about', label: t.ie.viewAboutSection },
             ] as const
           ).map((modeTab) => {
             const active = viewMode === modeTab.id;
@@ -412,6 +431,8 @@ export const IndustrialEngineeringView: React.FC = () => {
           </div>
         </div>
 
+        {viewMode !== 'about' && (
+          <>
         {/* Search + Dynamic Counts */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
@@ -492,6 +513,8 @@ export const IndustrialEngineeringView: React.FC = () => {
             );
           })}
         </div>
+          </>
+        )}
 
         {/* 2. Industrial Engineering Knowledge Base (7 Pillars, 7 Axes / 19 Sub-Specialties, Tools & Excel Models) */}
         {showIeSubSection && (
@@ -889,18 +912,30 @@ export const IndustrialEngineeringView: React.FC = () => {
 
       {/* 9. Self-Assessment Mastery Quizzes */}
       {showQuizzes && <IEQuizStudio />}
+
+      {/* 10. About Us (من نحن) — Department Lead & Contact */}
+      {showAbout && <IEAboutUsSection />}
     </div>
   );
 
   return (
     <Routes>
       <Route index element={encyclopediaIndexView} />
+      <Route
+        path="about"
+        element={
+          <div className="space-y-6 pt-10">
+            <IEAboutUsSection />
+          </div>
+        }
+      />
       <Route path="calculators" element={renderCalculatorRouteView('all')} />
       <Route path="calculators/eoq" element={renderCalculatorRouteView('eoq')} />
       <Route path="calculators/oee" element={renderCalculatorRouteView('oee')} />
       <Route path="calculators/mtbf" element={renderCalculatorRouteView('mtbf')} />
       <Route path="calculators/npv" element={renderCalculatorRouteView('npv')} />
       <Route path="calculators/spc" element={renderCalculatorRouteView('spc')} />
+      <Route path="calculators/monte-carlo-batch" element={renderCalculatorRouteView('monte-carlo-batch')} />
       <Route path="calculators/sustainable-ie" element={renderCalculatorRouteView('sustainable')} />
       <Route path="sustainable-ie" element={renderCalculatorRouteView('sustainable')} />
       <Route

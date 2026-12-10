@@ -20,9 +20,20 @@ import {
 } from './MethodologyTransparencyButton';
 import { SustainableIECalculator } from './SustainableIECalculator';
 import { SpcCapabilityCalculator } from './SpcCapabilityCalculator';
+import { AssemblyLineBalancingView } from './AssemblyLineBalancingView';
 import { AuditReportExportButton } from './AuditReportExportButton';
+import { MonteCarloBatchSimulator } from './MonteCarloBatchSimulator';
 
-export type IndustrialCalculatorTab = 'all' | 'eoq' | 'oee' | 'mtbf' | 'npv' | 'sustainable' | 'spc';
+export type IndustrialCalculatorTab =
+  | 'all'
+  | 'eoq'
+  | 'oee'
+  | 'mtbf'
+  | 'npv'
+  | 'sustainable'
+  | 'spc'
+  | 'line-balancing'
+  | 'monte-carlo-batch';
 
 /* ============================================================================
  * Pure Calculation Engines: EOQ, OEE, and MTBF
@@ -1929,12 +1940,34 @@ export const CALCULATOR_ROUTE_META: Record<
     subCode: '4.1',
     axisTitleAr: 'المحور 04: هندسة الجودة والاعتمادية',
     axisTitleEn: 'Axis 04: Quality & Reliability Engineering',
-    subTitleAr: '4.1 ضبط الجودة الإحصائي — حاسبة قدرة العملية (SPC / Cpk)',
-    subTitleEn: '4.1 Statistical Quality Control — Process Capability (SPC / Cpk)',
+    subTitleAr: '4.1 ضبط الجودة الإحصائي — قدرة العملية (Cpk) وخرائط التحكم (X̄-R)',
+    subTitleEn: '4.1 Statistical Quality Control — Capability (Cpk) & X̄-R Control Charts',
     routePath:
       '/departments/industrial-engineering/quality-reliability/spc-calculator',
     shortRoutePath: '/departments/industrial-engineering/calculators/spc',
     templateId: 'reliability-mtbf-pm',
+  },
+  'line-balancing': {
+    subCode: '2.2',
+    axisTitleAr: 'المحور 02: هندسة التصنيع والإنتاج',
+    axisTitleEn: 'Axis 02: Manufacturing & Production Engineering',
+    subTitleAr: '2.2 موازنة خط التجميع — Takt Time و RPW ومخطط الأسبقية',
+    subTitleEn: '2.2 Assembly Line Balancing — Takt Time, RPW & Precedence Diagram',
+    routePath:
+      '/departments/industrial-engineering/manufacturing-production/line-balancing',
+    shortRoutePath: '/departments/industrial-engineering/calculators/line-balancing',
+    templateId: 'oee-calculator-xlsx',
+  },
+  'monte-carlo-batch': {
+    subCode: '1.2',
+    axisTitleAr: 'المحور 01 & 03: بحوث العمليات وسلاسل الإمداد',
+    axisTitleEn: 'Axis 01 & 03: Operations Research & Supply Chain',
+    subTitleAr: '1.2 محاكاة مونت كارلو للدفعات — تقلبات الطلب وزمن التوريد',
+    subTitleEn: '1.2 Monte Carlo Batch Simulation — Stochastic Demand & Lead Time',
+    routePath:
+      '/departments/industrial-engineering/calculators/monte-carlo-batch',
+    shortRoutePath: '/departments/industrial-engineering/calculators/monte-carlo-batch',
+    templateId: 'monte-carlo-sim',
   },
 };
 
@@ -1973,6 +2006,8 @@ export const IndustrialCalculators: React.FC<IndustrialCalculatorsProps> = ({
   const showNpv = activeTab === 'all' || activeTab === 'npv';
   const showSustainable = activeTab === 'all' || activeTab === 'sustainable';
   const showSpc = activeTab === 'all' || activeTab === 'spc';
+  const showLineBalancing = activeTab === 'all' || activeTab === 'line-balancing';
+  const showMonteCarloBatch = activeTab === 'all' || activeTab === 'monte-carlo-batch';
 
   const activeMeta =
     activeTab !== 'all' ? CALCULATOR_ROUTE_META[activeTab] : null;
@@ -2057,7 +2092,7 @@ export const IndustrialCalculators: React.FC<IndustrialCalculatorsProps> = ({
             [
               {
                 id: 'all',
-                label: isAr ? 'جميع الحاسبات (6)' : 'All Calculators (6)',
+                label: isAr ? 'جميع الحاسبات (8)' : 'All Calculators (8)',
               },
               {
                 id: 'eoq',
@@ -2066,16 +2101,28 @@ export const IndustrialCalculators: React.FC<IndustrialCalculatorsProps> = ({
                   : '3.1 EOQ & Safety Stock',
               },
               {
+                id: 'monte-carlo-batch',
+                label: isAr
+                  ? '1.2 محاكاة مونت كارلو للدفعات'
+                  : '1.2 Monte Carlo Batch Sim',
+              },
+              {
                 id: 'oee',
                 label: isAr
                   ? '2.1 فعالية المعدات OEE'
                   : '2.1 OEE Calculator',
               },
               {
+                id: 'line-balancing',
+                label: isAr
+                  ? '2.2 موازنة خط التجميع'
+                  : '2.2 Line Balancing',
+              },
+              {
                 id: 'spc',
                 label: isAr
-                  ? '4.1 قدرة العملية SPC'
-                  : '4.1 SPC Capability',
+                  ? '4.1 ضبط الجودة SPC'
+                  : '4.1 SPC & X̄-R Charts',
               },
               {
                 id: 'mtbf',
@@ -2138,6 +2185,26 @@ export const IndustrialCalculators: React.FC<IndustrialCalculatorsProps> = ({
             ·
           </span>
           <Link
+            to={localizedPath(CALCULATOR_ROUTE_META['line-balancing'].shortRoutePath)}
+            className="inline-flex items-center gap-1 font-medium text-[#0B5394] hover:underline whitespace-nowrap"
+          >
+            <span>{isAr ? 'موازنة الخط' : 'Line Balancing'}</span>
+            <ExternalLink className="w-3 h-3" />
+          </Link>
+          <span aria-hidden="true" className="text-[#CBD5E1]">
+            ·
+          </span>
+          <Link
+            to={localizedPath(CALCULATOR_ROUTE_META.spc.shortRoutePath)}
+            className="inline-flex items-center gap-1 font-medium text-[#0B5394] hover:underline whitespace-nowrap"
+          >
+            <span>{isAr ? 'خرائط SPC' : 'SPC Charts'}</span>
+            <ExternalLink className="w-3 h-3" />
+          </Link>
+          <span aria-hidden="true" className="text-[#CBD5E1]">
+            ·
+          </span>
+          <Link
             to={localizedPath(CALCULATOR_ROUTE_META.mtbf.shortRoutePath)}
             className="inline-flex items-center gap-1 font-medium text-[#0B5394] hover:underline whitespace-nowrap"
           >
@@ -2164,13 +2231,25 @@ export const IndustrialCalculators: React.FC<IndustrialCalculatorsProps> = ({
             <span>{isAr ? 'الهندسة المستدامة LCA' : 'Sustainable LCA'}</span>
             <ExternalLink className="w-3 h-3" />
           </Link>
+          <span aria-hidden="true" className="text-[#CBD5E1]">
+            ·
+          </span>
+          <Link
+            to={localizedPath(CALCULATOR_ROUTE_META['monte-carlo-batch'].shortRoutePath)}
+            className="inline-flex items-center gap-1 font-medium text-[#0B5394] hover:underline whitespace-nowrap"
+          >
+            <span>{isAr ? 'محاكاة الدفعات' : 'Batch Monte Carlo'}</span>
+            <ExternalLink className="w-3 h-3" />
+          </Link>
         </div>
       </div>
 
       {/* Calculator Panels */}
       <div className="space-y-6">
         {showEoq && <EoqCalculatorPanel isAr={isAr} />}
+        {showMonteCarloBatch && <MonteCarloBatchSimulator />}
         {showOee && <OeeCalculatorPanel isAr={isAr} />}
+        {showLineBalancing && <AssemblyLineBalancingView />}
         {showSpc && <SpcCapabilityCalculator />}
         {showMtbf && <ReliabilityCalculatorPanel isAr={isAr} />}
         {showNpv && <NpvPaybackCalculatorPanel isAr={isAr} />}
