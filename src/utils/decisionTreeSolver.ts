@@ -1,3 +1,5 @@
+import Decimal from 'decimal.js';
+
 export type TreeNodeType = 'decision' | 'chance' | 'terminal';
 
 export interface DecisionTreeNode {
@@ -642,8 +644,13 @@ function rollbackNode(
   }
 
   if (node.type === 'chance') {
-    const probSum = node.children.reduce((s, c) => s + c.probability, 0);
-    const probValid = Math.abs(probSum - 1) <= 0.001 && !hasNegativeProb && !hasInvalidNumber;
+    const probSumDec = node.children.reduce(
+      (s, c) => s.plus(new Decimal(c.probability)),
+      new Decimal(0)
+    );
+    const probSum = probSumDec.toDecimalPlaces(6).toNumber();
+    const probValid =
+      probSumDec.minus(1).abs().lte(0.001) && !hasNegativeProb && !hasInvalidNumber;
     if (!probValid) {
       invalidChanceNodeLabels.push(node.label);
     }
@@ -661,11 +668,16 @@ function rollbackNode(
       const chosenIdx = forcedIndependentChoice.get(node.id)!;
       ev = evalChildren[chosenIdx]?.totalFromParent ?? 0;
     } else {
-      ev = evalChildren.reduce(
-        (acc, ch, idx) => acc + node.children[idx].probability * ch.totalFromParent,
-        0
-      );
+      ev = evalChildren
+        .reduce(
+          (acc, ch, idx) =>
+            acc.plus(new Decimal(node.children[idx].probability).times(ch.totalFromParent)),
+          new Decimal(0)
+        )
+        .toNumber();
     }
+
+    const totalFromParent = new Decimal(node.branchCashFlow).plus(ev).toNumber();
 
     return {
       evalNode: {
@@ -675,7 +687,7 @@ function rollbackNode(
         branchCashFlow: node.branchCashFlow,
         probability: node.probability,
         ev: cleanZero(ev),
-        totalFromParent: cleanZero(node.branchCashFlow + ev),
+        totalFromParent: cleanZero(totalFromParent),
         optimalChildId: null,
         probSum: Number(probSum.toFixed(4)),
         probValid,
@@ -900,9 +912,12 @@ export function evaluateDecisionTree(root: DecisionTreeNode): DecisionTreeAnalys
   }
 
   eppi = cleanZero(eppi);
-  const evpi = cleanZero(Math.max(0, eppi - emvStar));
+  const evpiDec = Decimal.max(0, new Decimal(eppi).minus(emvStar));
+  const evpi = cleanZero(evpiDec.toNumber());
   const evpiRatioPercent =
-    Math.abs(emvStar) > 1e-6 ? Number(((evpi / Math.abs(emvStar)) * 100).toFixed(2)) : 0;
+    Math.abs(emvStar) > 1e-6
+      ? evpiDec.div(Math.abs(emvStar)).times(100).toDecimalPlaces(2).toNumber()
+      : 0;
 
   return {
     valid: true,
@@ -1939,6 +1954,760 @@ export function computeTwoWayProbabilitySensitivityMatrix(
     },
   };
 }
+
+// =====================================================================
+// AXIS 1 & 4 ANALYTICAL UPGRADES:
+// 1. Statistical Risk Metrics (Variance, StdDev, CV%, High-Risk >30%)
+// 2. Expected Utility Theory (Exponential CARA U(x) = 1 - e^(-x/R) & CE)
+// 3. Interactive Break-Even Probability Solver
+// 4. Bayesian Imperfect Information (EVII) Engine
+// 5. Integrated 10,000-Trial Monte Carlo Payoff Simulator
+// =====================================================================
+
+export type RiskAssessmentLevel = 'low' | 'medium' | 'high';
+
+export interface AlternativeRiskMetrics {
+  id: string;
+  label: string;
+  emv: number;
+  variance: number;
+  stdDev: number;
+  cvPercent: number;
+  riskLevel: RiskAssessmentLevel;
+  riskLevelAr: string;
+  riskLevelEn: string;
+  highRiskCvOver30: boolean;
+  minPayoff: number;
+  maxPayoff: number;
+  expectedUtility: number;
+  certaintyEquivalent: number;
+  isEmvOptimal: boolean;
+  isEutOptimal: boolean;
+}
+
+export interface EngineeringRecommendationResult {
+  recommendedAltLabel: string;
+  recommendedAltId: string | null;
+  bestFinancialAltLabel: string;
+  bestFinancialRiskLevel: RiskAssessmentLevel;
+  overriddenForLowerRisk: boolean;
+  relativeDiffPct: number | null;
+  reasonAr: string;
+  reasonEn: string;
+  eutDiffNoticeAr: string | null;
+  eutDiffNoticeEn: string | null;
+}
+
+export interface EutNodeEvaluation {
+  nodeId: string;
+  certaintyEquivalent: number;
+  expectedUtility: number;
+  optimalChildId: string | null;
+}
+
+export function exponentialUtility(x: number, riskToleranceR: number): number {
+  const safeR = Math.max(1e-3, riskToleranceR);
+  const ratio = -x / safeR;
+  if (ratio > 50) return -Number.MAX_VALUE;
+  if (ratio < -50) return 1;
+  return 1 - Math.exp(ratio);
+}
+
+/**
+ * Extracts exact downstream outcome distribution (probability, full net payoff)
+ * for any EvaluatedNode under optimal downstream decisions.
+ */
+function collectOutcomeDistribution(
+  node: EvaluatedNode,
+  prefixFlow: number,
+  branchProbWeight: number,
+  out: { prob: number; payoff: number }[]
+) {
+  const nextFlow = prefixFlow + node.branchCashFlow;
+  if (node.type === 'terminal' || node.children.length === 0) {
+    out.push({
+      prob: branchProbWeight,
+      payoff: nextFlow + node.ev,
+    });
+    return;
+  }
+
+  if (node.type === 'decision') {
+    const optChild =
+      node.children.find((c) => c.id === node.optimalChildId) ?? node.children[0];
+    if (optChild) {
+      collectOutcomeDistribution(optChild, nextFlow, branchProbWeight, out);
+    }
+    return;
+  }
+
+  // Chance node: split probability weight across all branches
+  for (const ch of node.children) {
+    collectOutcomeDistribution(
+      ch,
+      nextFlow,
+      branchProbWeight * Math.max(0, ch.probability),
+      out
+    );
+  }
+}
+
+/**
+ * Evaluates full-precision statistical Risk Metrics (Variance, StdDev, CV%, 3-tier Risk Level),
+ * Exponential Expected Utility EU = sum(P_i * (1 - e^(-X_i/R))) & Certainty Equivalent,
+ * and applies Unit 5 Engineering Recommendation logic.
+ */
+export function computeAlternativeRiskAndUtilityMetrics(
+  analysis: DecisionTreeAnalysis,
+  riskToleranceR = 300000
+): {
+  alternatives: AlternativeRiskMetrics[];
+  bestEutAltLabel: string;
+  bestEutAltId: string | null;
+  bestExpectedUtility: number;
+  bestCertaintyEquivalent: number;
+  eutDiffersFromEmv: boolean;
+  recommendation: EngineeringRecommendationResult;
+} {
+  if (!analysis.valid || !analysis.evaluatedRoot) {
+    return {
+      alternatives: [],
+      bestEutAltLabel: '',
+      bestEutAltId: null,
+      bestExpectedUtility: 0,
+      bestCertaintyEquivalent: 0,
+      eutDiffersFromEmv: false,
+      recommendation: {
+        recommendedAltLabel: '',
+        recommendedAltId: null,
+        bestFinancialAltLabel: '',
+        bestFinancialRiskLevel: 'low',
+        overriddenForLowerRisk: false,
+        relativeDiffPct: null,
+        reasonAr: '',
+        reasonEn: '',
+        eutDiffNoticeAr: null,
+        eutDiffNoticeEn: null,
+      },
+    };
+  }
+
+  const safeR = Math.max(100, riskToleranceR);
+  const root = analysis.evaluatedRoot;
+  const rawAlts = root.children.map((altNode) => {
+    const outcomes: { prob: number; payoff: number }[] = [];
+    collectOutcomeDistribution(altNode, root.branchCashFlow, 1, outcomes);
+
+    const totalProb = outcomes.reduce((s, o) => s + o.prob, 0) || 1;
+    const normOutcomes = outcomes.map((o) => ({
+      prob: o.prob / totalProb,
+      payoff: o.payoff,
+    }));
+
+    // Full internal Decimal.js precision — zero IEEE-754 drift
+    const emvDec = normOutcomes.reduce(
+      (s, o) => s.plus(new Decimal(o.prob).times(o.payoff)),
+      new Decimal(0)
+    );
+    const emv = emvDec.toNumber();
+    const varianceDec = normOutcomes.reduce((s, o) => {
+      const diff = new Decimal(o.payoff).minus(emvDec);
+      return s.plus(new Decimal(o.prob).times(diff.times(diff)));
+    }, new Decimal(0));
+    const variance = varianceDec.toNumber();
+    const stdDevDec = Decimal.max(0, varianceDec).sqrt();
+    const stdDev = stdDevDec.toNumber();
+    // Unit 2 rule: if |EMV| < 1e-6, CV = 0 to prevent division by zero
+    const cvPercent =
+      Math.abs(emv) < 1e-6
+        ? 0
+        : stdDevDec.div(Math.abs(emv)).times(100).toNumber();
+
+    const riskLevel: RiskAssessmentLevel =
+      cvPercent > 30 ? 'high' : cvPercent > 15 ? 'medium' : 'low';
+    const riskLevelAr =
+      riskLevel === 'high' ? 'مرتفع' : riskLevel === 'medium' ? 'متوسط' : 'منخفض';
+    const riskLevelEn =
+      riskLevel === 'high' ? 'High' : riskLevel === 'medium' ? 'Medium' : 'Low';
+    const highRiskCvOver30 = cvPercent > 30;
+
+    const payoffs = normOutcomes.map((o) => o.payoff);
+    const minPayoff = payoffs.length > 0 ? Math.min(...payoffs) : emv;
+    const maxPayoff = payoffs.length > 0 ? Math.max(...payoffs) : emv;
+
+    // Direct Expected Utility EU = sum(P_i * U(X_i)) + log-sum-exp Certainty Equivalent
+    const expectedUtility = normOutcomes.reduce(
+      (s, o) => s + o.prob * exponentialUtility(o.payoff, safeR),
+      0
+    );
+    const exponents = normOutcomes.map((o) => -o.payoff / safeR);
+    const maxExp = exponents.length > 0 ? Math.max(...exponents) : 0;
+    const scaledSum = normOutcomes.reduce(
+      (s, o, idx) => s + Math.max(1e-15, o.prob) * Math.exp(exponents[idx] - maxExp),
+      0
+    );
+    const certaintyEquivalent = -safeR * (maxExp + Math.log(Math.max(1e-15, scaledSum)));
+
+    return {
+      id: altNode.id,
+      label: altNode.label,
+      emv,
+      variance,
+      stdDev,
+      cvPercent,
+      riskLevel,
+      riskLevelAr,
+      riskLevelEn,
+      highRiskCvOver30,
+      minPayoff,
+      maxPayoff,
+      expectedUtility,
+      certaintyEquivalent,
+      isEmvOptimal: root.optimalChildId === altNode.id,
+    };
+  });
+
+  // Sort rankings by EU (higher Certainty Equivalent <=> strictly higher EU under CARA)
+  let bestEutIdx = 0;
+  for (let i = 1; i < rawAlts.length; i++) {
+    if (rawAlts[i].certaintyEquivalent > rawAlts[bestEutIdx].certaintyEquivalent) {
+      bestEutIdx = i;
+    }
+  }
+
+  const bestEutAlt = rawAlts[bestEutIdx];
+  const alternatives: AlternativeRiskMetrics[] = rawAlts.map((a, idx) => ({
+    ...a,
+    isEutOptimal: idx === bestEutIdx,
+  }));
+
+  const sortedByEmv = [...alternatives].sort((a, b) => b.emv - a.emv);
+  const bestFinancial = sortedByEmv[0];
+  const eutDiffersFromEmv = Boolean(
+    bestEutAlt && bestFinancial && bestEutAlt.id !== bestFinancial.id
+  );
+
+  // Unit 5 Recommendation Engine
+  let recommendation: EngineeringRecommendationResult = {
+    recommendedAltLabel: bestFinancial?.label ?? '',
+    recommendedAltId: bestFinancial?.id ?? null,
+    bestFinancialAltLabel: bestFinancial?.label ?? '',
+    bestFinancialRiskLevel: bestFinancial?.riskLevel ?? 'low',
+    overriddenForLowerRisk: false,
+    relativeDiffPct: null,
+    reasonAr: bestFinancial
+      ? `نوصي باختيار [${bestFinancial.label}]. يوفر هذا البديل أعلى قيمة نقدية متوقعة مع مستوى مخاطرة ${bestFinancial.riskLevelAr}.`
+      : '',
+    reasonEn: bestFinancial
+      ? `We recommend [${bestFinancial.label}]. It delivers the highest Expected Monetary Value with ${bestFinancial.riskLevelEn} risk.`
+      : '',
+    eutDiffNoticeAr:
+      eutDiffersFromEmv && bestFinancial && bestEutAlt
+        ? `التوصية المالية (EMV): البديل [${bestFinancial.label}]. لكن التوصية بناءً على تجنب المخاطرة (EU): البديل [${bestEutAlt.label}].`
+        : null,
+    eutDiffNoticeEn:
+      eutDiffersFromEmv && bestFinancial && bestEutAlt
+        ? `Financial EMV Recommendation: [${bestFinancial.label}]. Risk-Averse Expected Utility (EU) Recommendation: [${bestEutAlt.label}].`
+        : null,
+  };
+
+  if (bestFinancial && bestFinancial.riskLevel === 'high') {
+    const saferAlt = sortedByEmv.find(
+      (alt) => alt.id !== bestFinancial.id && (alt.riskLevel === 'low' || alt.riskLevel === 'medium')
+    );
+    if (saferAlt && Math.abs(bestFinancial.emv) > 1e-6) {
+      const diffRatio = (bestFinancial.emv - saferAlt.emv) / Math.abs(bestFinancial.emv);
+      if (diffRatio < 0.10) {
+        recommendation = {
+          ...recommendation,
+          recommendedAltLabel: saferAlt.label,
+          recommendedAltId: saferAlt.id,
+          overriddenForLowerRisk: true,
+          relativeDiffPct: Number((diffRatio * 100).toFixed(1)),
+          reasonAr: `نوصي باختيار [${saferAlt.label}]. على الرغم من أن العائد المالي للبديل الآخر أعلى قليلاً، إلا أن هذا البديل يوفر استقراراً أفضل مع مخاطرة أقل بكثير.`,
+          reasonEn: `We recommend [${saferAlt.label}]. Although "${bestFinancial.label}" has a slightly higher EMV (+${(diffRatio * 100).toFixed(1)}%), "${saferAlt.label}" delivers far superior stability with ${saferAlt.riskLevelEn} risk.`,
+        };
+      }
+    }
+  }
+
+  return {
+    alternatives,
+    bestEutAltLabel: bestEutAlt?.label ?? '',
+    bestEutAltId: bestEutAlt?.id ?? null,
+    bestExpectedUtility: bestEutAlt?.expectedUtility ?? 0,
+    bestCertaintyEquivalent: bestEutAlt?.certaintyEquivalent ?? 0,
+    eutDiffersFromEmv,
+    recommendation,
+  };
+}
+
+export interface BreakEvenAnalysisResult {
+  altAIndex: number;
+  altBIndex: number;
+  altALabel: string;
+  altBLabel: string;
+  targetStateLabel: string;
+  currentProb: number;
+  feasible: boolean;
+  parallel: boolean;
+  pBreakEven: number | null;
+  emvAtBreakEven: number | null;
+  /** Which alternative dominates for p > pBreakEven */
+  winnerAboveLabel: string;
+  /** Which alternative dominates for p < pBreakEven */
+  winnerBelowLabel: string;
+  lineA: { p0Emv: number; p1Emv: number };
+  lineB: { p0Emv: number; p1Emv: number };
+}
+
+/**
+ * Exact Break-Even Probability solver between two alternatives across a target state probability p in [0, 1].
+ * Solves p(X1) + (1-p)(Y1) = p(X2) + (1-p)(Y2), scaling non-target states proportionally when >2 states exist.
+ */
+export function computeMatrixBreakEvenProbability(
+  matrix: PayoffMatrixInput,
+  targetStateIdx: number,
+  altAIndex = 0,
+  altBIndex = 1
+): BreakEvenAnalysisResult | null {
+  if (matrix.alternatives.length < 2 || matrix.states.length < 2) return null;
+  const sIdx = Math.max(0, Math.min(targetStateIdx, matrix.states.length - 1));
+  const iA = Math.max(0, Math.min(altAIndex, matrix.alternatives.length - 1));
+  let iB = Math.max(0, Math.min(altBIndex, matrix.alternatives.length - 1));
+  if (iB === iA) iB = (iA + 1) % matrix.alternatives.length;
+
+  const altA = matrix.alternatives[iA];
+  const altB = matrix.alternatives[iB];
+
+  const getEndpoints = (altIdx: number, upfront: number) => {
+    const x1 = (matrix.payoffs[altIdx]?.[sIdx] ?? 0) - Math.abs(upfront);
+    const otherProbsSum = matrix.states.reduce(
+      (s, st, j) => (j === sIdx ? s : s + Math.max(0, st.probability)),
+      0
+    );
+    let y0 = 0;
+    if (otherProbsSum > 1e-9) {
+      y0 = matrix.states.reduce(
+        (s, st, j) =>
+          j === sIdx
+            ? s
+            : s + (Math.max(0, st.probability) / otherProbsSum) * (matrix.payoffs[altIdx]?.[j] ?? 0),
+        0
+      );
+    } else {
+      const otherCount = Math.max(1, matrix.states.length - 1);
+      y0 =
+        matrix.states.reduce(
+          (s, _, j) => (j === sIdx ? s : s + (matrix.payoffs[altIdx]?.[j] ?? 0)),
+          0
+        ) / otherCount;
+    }
+    y0 -= Math.abs(upfront);
+    return { p0Emv: cleanZero(y0), p1Emv: cleanZero(x1) };
+  };
+
+  const lineA = getEndpoints(iA, altA.upfrontCost);
+  const lineB = getEndpoints(iB, altB.upfrontCost);
+
+  const slopeADec = new Decimal(lineA.p1Emv).minus(lineA.p0Emv);
+  const slopeBDec = new Decimal(lineB.p1Emv).minus(lineB.p0Emv);
+  const denomDec = slopeADec.minus(slopeBDec);
+
+  const parallel = denomDec.abs().lt(1e-9);
+  const rawP = parallel
+    ? Number.NaN
+    : new Decimal(lineB.p0Emv).minus(lineA.p0Emv).div(denomDec).toNumber();
+  const feasible = !parallel && Number.isFinite(rawP) && rawP >= -1e-6 && rawP <= 1 + 1e-6;
+  const pBreakEven = feasible
+    ? new Decimal(Math.max(0, Math.min(1, rawP))).toDecimalPlaces(4).toNumber()
+    : null;
+  const emvAtBreakEven =
+    pBreakEven !== null
+      ? cleanZero(new Decimal(lineA.p0Emv).plus(slopeADec.times(pBreakEven)).toNumber())
+      : null;
+
+  const slopeA = slopeADec.toNumber();
+  const slopeB = slopeBDec.toNumber();
+
+  const winnerAboveLabel =
+    slopeA > slopeB || (Math.abs(slopeA - slopeB) < 1e-9 && lineA.p0Emv >= lineB.p0Emv)
+      ? altA.name
+      : altB.name;
+  const winnerBelowLabel = winnerAboveLabel === altA.name ? altB.name : altA.name;
+
+  return {
+    altAIndex: iA,
+    altBIndex: iB,
+    altALabel: altA.name,
+    altBLabel: altB.name,
+    targetStateLabel: matrix.states[sIdx].name,
+    currentProb: matrix.states[sIdx].probability,
+    feasible,
+    parallel,
+    pBreakEven,
+    emvAtBreakEven,
+    winnerAboveLabel,
+    winnerBelowLabel,
+    lineA,
+    lineB,
+  };
+}
+
+export interface BayesianSignalAnalysis {
+  signalIndex: number;
+  signalLabel: string;
+  marginalProb: number;
+  posteriors: number[];
+  altExpectedEmvs: number[];
+  bestAltIndex: number;
+  bestAltLabel: string;
+  bestConditionalEmv: number;
+}
+
+export interface BayesianEviiResult {
+  valid: boolean;
+  errorMsg?: string;
+  signalLabels: string[];
+  signals: BayesianSignalAnalysis[];
+  baselineEmvStar: number;
+  baselineBestAltLabel: string;
+  emvWithImperfectInfo: number;
+  evpi: number;
+  evii: number;
+  eviiEfficiencyPct: number;
+  consultingFee: number;
+  netGainAfterFee: number;
+  shouldPurchaseStudy: boolean;
+}
+
+/**
+ * Generates a default symmetric likelihood confusion matrix P(Signal_k | State_j)
+ * with diagonal accuracy alpha (e.g. 0.80) and off-diagonal probability (1 - alpha) / (n - 1).
+ */
+export function buildDefaultLikelihoodMatrix(
+  stateCount: number,
+  diagonalAccuracy = 0.8
+): number[][] {
+  const n = Math.max(2, stateCount);
+  const acc = Math.max(1 / n, Math.min(1, diagonalAccuracy));
+  const off = n > 1 ? (1 - acc) / (n - 1) : 0;
+
+  return Array.from({ length: n }, (_, j) =>
+    Array.from({ length: n }, (__, k) =>
+      Number((j === k ? acc : off).toFixed(4))
+    )
+  );
+}
+
+/**
+ * Solves Bayesian updating + Imperfect Information Valuation (EVII) via Bayes' Theorem:
+ * P(S_j | I_k) = [P(S_j) * P(I_k | S_j)] / sum_m [P(S_m) * P(I_k | S_m)]
+ */
+export function computeBayesianEvii(params: {
+  matrix: PayoffMatrixInput;
+  likelihoodMatrix: number[][]; // likelihoodMatrix[stateIdx][signalIdx]
+  signalLabels: string[];
+  consultingFee: number;
+}): BayesianEviiResult {
+  const { matrix, likelihoodMatrix, signalLabels, consultingFee } = params;
+  const numStates = matrix.states.length;
+  const numSignals = Math.max(2, signalLabels.length);
+
+  const baseTree = evaluateDecisionTree(buildTreeFromMatrix(matrix));
+  if (!baseTree.valid) {
+    return {
+      valid: false,
+      errorMsg: 'Baseline probability matrix is invalid.',
+      signalLabels,
+      signals: [],
+      baselineEmvStar: 0,
+      baselineBestAltLabel: '',
+      emvWithImperfectInfo: 0,
+      evpi: 0,
+      evii: 0,
+      eviiEfficiencyPct: 0,
+      consultingFee,
+      netGainAfterFee: -consultingFee,
+      shouldPurchaseStudy: false,
+    };
+  }
+
+  for (let sIdx = 0; sIdx < numStates; sIdx++) {
+    const row = likelihoodMatrix[sIdx] ?? [];
+    const rowSum = row.slice(0, numSignals).reduce((s, p) => s + (Number.isFinite(p) ? p : -1), 0);
+    if (row.slice(0, numSignals).some((p) => !Number.isFinite(p) || p < 0 || p > 1)) {
+      return {
+        valid: false,
+        errorMsg: 'CHK-02: Conditional likelihoods must be in [0.00, 1.00].',
+        signalLabels,
+        signals: [],
+        baselineEmvStar: baseTree.emvStar,
+        baselineBestAltLabel: baseTree.bestRootDecisionLabel,
+        emvWithImperfectInfo: baseTree.emvStar,
+        evpi: baseTree.evpi,
+        evii: 0,
+        eviiEfficiencyPct: 0,
+        consultingFee,
+        netGainAfterFee: -consultingFee,
+        shouldPurchaseStudy: false,
+      };
+    }
+    if (Math.abs(rowSum - 1) > 0.001) {
+      return {
+        valid: false,
+        errorMsg: `CHK-01: Conditional row sum for "${matrix.states[sIdx].name}" is ${rowSum.toFixed(4)} ≠ 1.00.`,
+        signalLabels,
+        signals: [],
+        baselineEmvStar: baseTree.emvStar,
+        baselineBestAltLabel: baseTree.bestRootDecisionLabel,
+        emvWithImperfectInfo: baseTree.emvStar,
+        evpi: baseTree.evpi,
+        evii: 0,
+        eviiEfficiencyPct: 0,
+        consultingFee,
+        netGainAfterFee: -consultingFee,
+        shouldPurchaseStudy: false,
+      };
+    }
+  }
+
+  const signals: BayesianSignalAnalysis[] = [];
+  let emvWithImperfectInfo = 0;
+
+  for (let k = 0; k < numSignals; k++) {
+    const jointProbs = matrix.states.map((st, j) => {
+      const pS = Math.max(0, st.probability);
+      const pIkGivenSj = Math.max(0, likelihoodMatrix[j]?.[k] ?? 0);
+      return pS * pIkGivenSj;
+    });
+    const marginalProb = jointProbs.reduce((s, v) => s + v, 0);
+    const posteriors =
+      marginalProb > 1e-12
+        ? jointProbs.map((jv) => jv / marginalProb)
+        : matrix.states.map((st) => st.probability);
+
+    const altExpectedEmvs = matrix.alternatives.map((alt, aIdx) => {
+      const gross = matrix.states.reduce(
+        (s, _, sIdx) => s + posteriors[sIdx] * (matrix.payoffs[aIdx]?.[sIdx] ?? 0),
+        0
+      );
+      return cleanZero(gross - Math.abs(alt.upfrontCost));
+    });
+
+    let bestAltIdx = 0;
+    for (let i = 1; i < altExpectedEmvs.length; i++) {
+      if (altExpectedEmvs[i] > altExpectedEmvs[bestAltIdx]) bestAltIdx = i;
+    }
+    const bestConditionalEmv = altExpectedEmvs[bestAltIdx] ?? 0;
+    emvWithImperfectInfo += marginalProb * bestConditionalEmv;
+
+    signals.push({
+      signalIndex: k,
+      signalLabel: signalLabels[k] ?? `Signal ${k + 1}`,
+      marginalProb: Number(marginalProb.toFixed(4)),
+      posteriors: posteriors.map((p) => Number(p.toFixed(4))),
+      altExpectedEmvs,
+      bestAltIndex: bestAltIdx,
+      bestAltLabel: matrix.alternatives[bestAltIdx]?.name ?? '',
+      bestConditionalEmv,
+    });
+  }
+
+  const evii = Math.max(0, cleanZero(emvWithImperfectInfo - baseTree.emvStar));
+  const eviiEfficiencyPct =
+    baseTree.evpi > 1e-6 ? Number(Math.min(100, (evii / baseTree.evpi) * 100).toFixed(1)) : 0;
+  const cleanFee = Math.max(0, Number.isFinite(consultingFee) ? consultingFee : 0);
+  const netGainAfterFee = cleanZero(evii - cleanFee);
+
+  return {
+    valid: true,
+    signalLabels: signalLabels.slice(0, numSignals),
+    signals,
+    baselineEmvStar: baseTree.emvStar,
+    baselineBestAltLabel: baseTree.bestRootDecisionLabel,
+    emvWithImperfectInfo: cleanZero(emvWithImperfectInfo),
+    evpi: baseTree.evpi,
+    evii,
+    eviiEfficiencyPct,
+    consultingFee: cleanFee,
+    netGainAfterFee,
+    shouldPurchaseStudy: netGainAfterFee > 0,
+  };
+}
+
+export interface MonteCarloAltDistributionInput {
+  label: string;
+  mean: number;
+  stdDev: number;
+}
+
+export interface MonteCarloHistogramBin {
+  index: number;
+  min: number;
+  max: number;
+  label: string;
+  count: number;
+  pct: number;
+  cumulativePct: number;
+  isRiskZone: boolean;
+  isThresholdBin?: boolean;
+}
+
+export interface MonteCarloAltSummary {
+  index: number;
+  label: string;
+  simulatedMean: number;
+  simulatedStdDev: number;
+  p5: number;
+  p50: number;
+  p95: number;
+  probLossPct: number;
+  winRatePct: number;
+}
+
+export interface DecisionMonteCarloResult {
+  trials: number;
+  targetThreshold: number;
+  selectedAltIndex: number;
+  bins: MonteCarloHistogramBin[];
+  altSummaries: MonteCarloAltSummary[];
+  probBelowThresholdPct: number;
+  probAboveThresholdPct: number;
+  minSample: number;
+  maxSample: number;
+}
+
+function createMulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Runs a 10,000-trial Normal Monte Carlo simulation across competing decision alternatives
+ * using deterministic seeded Box-Muller Gaussian sampling.
+ */
+export function runDecisionMonteCarloSimulation(params: {
+  alternatives: MonteCarloAltDistributionInput[];
+  selectedAltIndex: number;
+  targetThreshold?: number;
+  trials?: number;
+  seed?: number;
+}): DecisionMonteCarloResult {
+  const {
+    alternatives,
+    selectedAltIndex,
+    targetThreshold = 0,
+    trials = 10000,
+    seed = 42019,
+  } = params;
+
+  const safeTrials = Math.max(100, Math.min(25000, Math.round(trials)));
+  const safeAlts = alternatives.length > 0 ? alternatives : [{ label: 'Default', mean: 0, stdDev: 1 }];
+  const safeSelIdx = Math.max(0, Math.min(selectedAltIndex, safeAlts.length - 1));
+  const rand = createMulberry32(seed);
+
+  const samplesPerAlt: Float64Array[] = safeAlts.map(() => new Float64Array(safeTrials));
+  const winCounts = new Array<number>(safeAlts.length).fill(0);
+
+  for (let t = 0; t < safeTrials; t++) {
+    let bestVal = -Infinity;
+    let bestIdx = 0;
+
+    for (let a = 0; a < safeAlts.length; a++) {
+      const u1 = Math.max(1e-12, rand());
+      const u2 = rand();
+      const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+      const val = safeAlts[a].mean + Math.max(0, safeAlts[a].stdDev) * z;
+      samplesPerAlt[a][t] = val;
+      if (val > bestVal) {
+        bestVal = val;
+        bestIdx = a;
+      }
+    }
+    winCounts[bestIdx]++;
+  }
+
+  const altSummaries: MonteCarloAltSummary[] = safeAlts.map((alt, aIdx) => {
+    const arr = Array.from(samplesPerAlt[aIdx]).sort((a, b) => a - b);
+    const sum = arr.reduce((s, v) => s + v, 0);
+    const simMean = sum / safeTrials;
+    const simVar = arr.reduce((s, v) => s + Math.pow(v - simMean, 2), 0) / safeTrials;
+    const simStd = Math.sqrt(Math.max(0, simVar));
+    const lossCount = arr.filter((v) => v < targetThreshold).length;
+
+    return {
+      index: aIdx,
+      label: alt.label,
+      simulatedMean: Number(simMean.toFixed(2)),
+      simulatedStdDev: Number(simStd.toFixed(2)),
+      p5: Number(arr[Math.floor(0.05 * (safeTrials - 1))].toFixed(2)),
+      p50: Number(arr[Math.floor(0.5 * (safeTrials - 1))].toFixed(2)),
+      p95: Number(arr[Math.floor(0.95 * (safeTrials - 1))].toFixed(2)),
+      probLossPct: Number(((lossCount / safeTrials) * 100).toFixed(1)),
+      winRatePct: Number(((winCounts[aIdx] / safeTrials) * 100).toFixed(1)),
+    };
+  });
+
+  const selArr = Array.from(samplesPerAlt[safeSelIdx]);
+  const minSample = Math.min(...selArr);
+  const maxSample = Math.max(...selArr);
+  const span = Math.max(1, maxSample - minSample);
+  const binCount = 24;
+  const binWidth = span / binCount;
+  const counts = new Array<number>(binCount).fill(0);
+
+  let belowThreshold = 0;
+  for (const val of selArr) {
+    if (val < targetThreshold) belowThreshold++;
+    const idx = Math.min(binCount - 1, Math.max(0, Math.floor((val - minSample) / binWidth)));
+    counts[idx]++;
+  }
+
+  let running = 0;
+  const bins: MonteCarloHistogramBin[] = counts.map((count, idx) => {
+    const bMin = minSample + idx * binWidth;
+    const bMax = idx === binCount - 1 ? maxSample : minSample + (idx + 1) * binWidth;
+    running += count;
+    const pct = Number(((count / safeTrials) * 100).toFixed(1));
+    const cumulativePct = Number(((running / safeTrials) * 100).toFixed(1));
+    const isThresholdBin = targetThreshold >= bMin && targetThreshold <= bMax;
+    const isRiskZone = bMax <= targetThreshold;
+
+    return {
+      index: idx,
+      min: bMin,
+      max: bMax,
+      label: `${Math.round(bMin).toLocaleString('en-US')}–${Math.round(bMax).toLocaleString('en-US')}`,
+      count,
+      pct,
+      cumulativePct,
+      isRiskZone,
+      isThresholdBin,
+    };
+  });
+
+  const probBelowThresholdPct = Number(((belowThreshold / safeTrials) * 100).toFixed(1));
+
+  return {
+    trials: safeTrials,
+    targetThreshold,
+    selectedAltIndex: safeSelIdx,
+    bins,
+    altSummaries,
+    probBelowThresholdPct,
+    probAboveThresholdPct: Number((100 - probBelowThresholdPct).toFixed(1)),
+    minSample: Number(minSample.toFixed(0)),
+    maxSample: Number(maxSample.toFixed(0)),
+  };
+}
+
 
 
 

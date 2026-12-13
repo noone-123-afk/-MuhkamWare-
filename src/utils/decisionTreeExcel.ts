@@ -16,6 +16,7 @@ export interface DecisionTreeWorkbookOptions {
   analysis: DecisionTreeAnalysis;
   sensitivityPoints: ProbabilitySensitivityPoint[];
   sensitivityTargetLabel?: string;
+  currency?: string;
 }
 
 const SHEET_NAMES = {
@@ -40,7 +41,8 @@ const SHEET_NAMES = {
 const NAVY = '122D4A';
 const NAVY_SUB = '25466B';
 const GOLD_BG = 'FFF3CD';
-const INPUT_BG = 'EEF4FB';
+const INPUT_BG = 'FFFFEB3B'; // Unit 6 Yellow functional input background
+const FORMULA_BLUE = 'FF0000FF'; // Unit 6 Blue font for protected formula cells
 const HEADER_BG = 'F4F2EC';
 const BORDER_HEX = 'D5D0C5';
 const GOOD_BG = 'E6F4EA';
@@ -141,18 +143,18 @@ export async function buildDecisionTreeWorkbook(
 
   const startRows: [string, string][] = isAr
     ? [
-        ['فكرة النموذج', 'تقييم القرارات الاستراتيجية تحت عدم اليقين عبر حساب القيمة النقدية المتوقعة (EMV*) والقيمة المتوقعة مع المعلومات التامة (EPPI)، واستخراج الحد الأقصى لما يستحق إنفاقه على أبحاث السوق أو التنبؤ (EVPI = EPPI - EMV*).'],
-        ['هيكل الأوراق (6 أوراق)', '1) ابدأ هنا · 2) المدخلات والاحتمالات · 3) هيكل الشجرة · 4) تحليل EVPI والنتائج · 5) حساسية الاحتمال · 6) الفحص'],
-        ['المعادلات الأساسية', 'EMV(البديل) = SUMPRODUCT(العوائد, الاحتمالات) - التكلفة المبدئية | EMV* = MAX(EMV) | EPPI = SUMPRODUCT(أفضل عائد لكل حالة, الاحتمالات) | EVPI = EPPI - EMV*.'],
-        ['تفسير EVPI عملياً', 'إذا عُرضت عليك دراسة سوق أو استشارة تتنبأ بالمستقبل بدقة تامة بتكلفة أعلى من EVPI، فالدراسة غير مجدية مالياً.'],
-        ['إخلاء المسؤولية', 'يفترض تحليل EMV/EVPI الحياد تجاه المخاطر (Risk-Neutral). في القرارات ذات الخسائر الكارثية يجب مراجعة أسوأ سيناريو أو استخدام دالة المنفعة.'],
+        ['فكرة النموذج', 'تقييم القرارات الاستراتيجية تحت عدم اليقين عبر حساب القيمة النقدية المتوقعة (EMV*)، مقاييس المخاطرة (σ², σ, CV%)، المنفعة المتوقعة (EU)، و EVPI = EPPI - EMV*.'],
+        ['هيكل الأوراق (6 أوراق)', '1) ابدأ هنا (ورقة المعادلات) · 2) المدخلات والاحتمالات · 3) هيكل الشجرة · 4) تحليل EVPI والنتائج · 5) حساسية الاحتمال · 6) الفحص'],
+        ['معادلات القرار والمخاطرة', 'EMV = Σ(P_i × X_i) = SUMPRODUCT(العوائد, الاحتمالات) - التكلفة | σ² = Σ[P_i(X_i − EMV)²] | σ = √σ² | CV = (σ / |EMV|) × 100% | EVPI = EPPI − EMV*.'],
+        ['المنفعة والتعادل الاحتمالي', 'دالة المنفعة الأسية: U(X) = 1 − e^(−X/R) حيث R معامل تحمل المخاطرة | نقطة التعادل: p* = (F_ب − F_أ) / [(S_أ − F_أ) − (S_ب − F_ب)].'],
+        ['شرح المتغيرات والتلوين الوظيفي', 'P_i: احتمال السيناريو [0,1] · X_i: العائد المالي. الخلايا الصفراء (FFFFEB3B) مفتوحة للمدخلات، وخلايا المعادلات بالخط الأزرق محمية بكلمة مرور لمنع التعديل العرضي.'],
       ]
     : [
-        ['Model Purpose', 'Evaluate strategic business decisions under uncertainty using Backward Induction (EMV*), Expected Payoff with Perfect Information (EPPI), and Expected Value of Perfect Information (EVPI = EPPI - EMV*).'],
-        ['Workbook Structure (6 Sheets)', '1) Start_Here · 2) Inputs_Payoffs · 3) Decision_Tree · 4) EVPI_Results · 5) Prob_Sensitivity · 6) Checks'],
-        ['Core Native Formulas', 'EMV(alt) = SUMPRODUCT(Payoffs, Probs) - UpfrontCost | EMV* = MAX(EMV) | EPPI = SUMPRODUCT(MaxPayoffPerState, Probs) | EVPI = EPPI - EMV*.'],
-        ['Strategic Interpretation', 'EVPI is the strict upper bound you should ever pay for market research, forecasts, or perfect clairvoyance before committing to an alternative.'],
-        ['Disclaimer', 'Standard EMV/EVPI assumes risk-neutral decision making. Always inspect minimum downside payoff alongside expected value.'],
+        ['Model Purpose', 'Evaluate strategic decisions under uncertainty using EMV*, Statistical Risk Metrics (σ², σ, CV%), Expected Utility (EU), and EVPI = EPPI - EMV*.'],
+        ['Workbook Structure (6 Sheets)', '1) Start_Here (Formula Glossary) · 2) Inputs_Payoffs · 3) Decision_Tree · 4) EVPI_Results · 5) Prob_Sensitivity · 6) Checks'],
+        ['Core & Risk Equations', 'EMV = Σ(P_i × X_i) | σ² = Σ[P_i(X_i − EMV)²] | σ = √σ² | CV = (σ / |EMV|) × 100% | EPPI = Σ[P_j × MAX_i(Payoff)] | EVPI = EPPI − EMV*.'],
+        ['Utility & Break-Even Formulas', 'Exponential Utility: U(X) = 1 − e^(−X/R) (R = Risk Tolerance) | Break-Even: p* = (F_B − F_A) / [(S_A − F_A) − (S_B − F_B)].'],
+        ['Variables & Color Legend', 'P_i: scenario probability [0,1], X_i: financial payoff. Yellow cells (FFFFEB3B) are unlocked user inputs; Blue-font formula cells are password-protected.'],
       ];
 
   startRows.forEach(([label, desc], i) => {
@@ -193,16 +195,26 @@ export async function buildDecisionTreeWorkbook(
     { width: 16 },
     ...Array.from({ length: maxStateCols }, () => ({ width: 18 })),
     { width: 18 },
+    { width: 18 },
+    { width: 16 },
+    { width: 14 },
   ];
 
   const lastStateColLetter = colLetter(2 + numS);
   const emvColIdx = 3 + numS;
   const emvColLetter = colLetter(emvColIdx);
+  const varColIdx = emvColIdx + 1;
+  const varColLetter = colLetter(varColIdx);
+  const stdColIdx = emvColIdx + 2;
+  const stdColLetter = colLetter(stdColIdx);
+  const cvColIdx = emvColIdx + 3;
+  const cvColLetter = colLetter(cvColIdx);
 
-  wsInputs.mergeCells(`A1:${emvColLetter}1`);
+  const currencyLabel = opts.currency || (isAr ? 'SAR' : 'USD');
+  wsInputs.mergeCells(`A1:${cvColLetter}1`);
   wsInputs.getCell('A1').value = isAr
-    ? `مصفوفة العوائد والاحتمالات — ${matrix.decisionLabel}`
-    : `Strategic Payoff Matrix & Probabilities — ${matrix.decisionLabel}`;
+    ? `مصفوفة العوائد والاحتمالات ومؤشرات المخاطرة (${currencyLabel}) — ${matrix.decisionLabel}`
+    : `Strategic Payoff Matrix, Probabilities & Risk Metrics (${currencyLabel}) — ${matrix.decisionLabel}`;
   wsInputs.getCell('A1').font = { name: fontName, size: 13, bold: true, color: { argb: 'FFFFFF' } };
   wsInputs.getCell('A1').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } };
   wsInputs.getRow(1).height = 30;
@@ -220,8 +232,11 @@ export async function buildDecisionTreeWorkbook(
     wsInputs.getCell(4, 3 + j).value = st.name;
   });
   wsInputs.getCell(4, emvColIdx).value = isAr ? 'القيمة المتوقعة EMV' : 'Expected Value (EMV)';
+  wsInputs.getCell(4, varColIdx).value = isAr ? 'التباين (σ²)' : 'Variance (σ²)';
+  wsInputs.getCell(4, stdColIdx).value = isAr ? 'الانحراف المعياري (σ)' : 'Std. Dev (σ)';
+  wsInputs.getCell(4, cvColIdx).value = isAr ? 'معامل الاختلاف CV%' : 'Coeff. of Var. (CV%)';
 
-  for (let col = 1; col <= emvColIdx; col++) {
+  for (let col = 1; col <= cvColIdx; col++) {
     const c = wsInputs.getCell(4, col);
     c.font = { name: fontName, size: 10, bold: true, color: { argb: NAVY } };
     c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEADER_BG } };
@@ -229,7 +244,7 @@ export async function buildDecisionTreeWorkbook(
     c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
   }
 
-  // Row 5: Probabilities
+  // Row 5: Probabilities with strict Data Validation [0.00, 1.00]
   wsInputs.getCell('A5').value = isAr ? 'احتمال حدوث الحالة (P)' : 'State Probability (P)';
   wsInputs.getCell('A5').font = { name: fontName, size: 10, bold: true, color: { argb: NAVY } };
   wsInputs.getCell('A5').border = thinBorder;
@@ -242,10 +257,28 @@ export async function buildDecisionTreeWorkbook(
     const c = wsInputs.getCell(5, 3 + j);
     c.value = st.probability;
     c.numFmt = '0.0%';
-    c.font = { name: fontName, size: 10, bold: true, color: { argb: '0B5394' } };
+    c.font = { name: fontName, size: 10, bold: true, color: { argb: NAVY } };
     c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: INPUT_BG } };
     c.border = thinBorder;
     c.alignment = { horizontal: 'center' };
+    c.protection = { locked: false };
+    c.dataValidation = {
+      type: 'decimal',
+      operator: 'between',
+      allowBlank: false,
+      showInputMessage: true,
+      promptTitle: isAr ? 'قيمة الاحتمال (CHK-02)' : 'Probability Bound (CHK-02)',
+      prompt: isAr
+        ? 'أدخل قيمة بين 0.00 و 1.00 (مجموع الصف يجب أن يساوي 1.00)'
+        : 'Enter probability between 0.00 and 1.00 (row sum must equal 1.00)',
+      showErrorMessage: true,
+      errorStyle: 'stop',
+      errorTitle: isAr ? 'خطأ (CHK-02)' : 'Error (CHK-02)',
+      error: isAr
+        ? 'خطأ (CHK-02): قيمة الاحتمال يجب أن تكون بين 0.00 و 1.00'
+        : 'Error (CHK-02): Probability must be between 0.00 and 1.00',
+      formulae: [0, 1],
+    };
   });
 
   const cProbTotal = wsInputs.getCell(5, emvColIdx);
@@ -258,10 +291,11 @@ export async function buildDecisionTreeWorkbook(
     name: fontName,
     size: 10,
     bold: true,
-    color: { argb: Math.abs(probSum - 1) < 1e-4 ? GOOD_FG : BAD_FG },
+    color: { argb: Math.abs(probSum - 1) <= 1e-6 ? GOOD_FG : BAD_FG },
   };
   cProbTotal.border = thinBorder;
   cProbTotal.alignment = { horizontal: 'center' };
+  cProbTotal.protection = { locked: true };
 
   // Rows 6..6+numA-1: Alternatives & Payoffs
   const altStartRow = 6;
@@ -273,29 +307,38 @@ export async function buildDecisionTreeWorkbook(
     wsInputs.getCell(r, 1).value = alt.name;
     wsInputs.getCell(r, 1).font = { name: fontName, size: 10, bold: true, color: { argb: NAVY } };
     wsInputs.getCell(r, 1).border = thinBorder;
+    wsInputs.getCell(r, 1).protection = { locked: false };
 
     const cCost = wsInputs.getCell(r, 2);
     cCost.value = Math.abs(alt.upfrontCost);
     cCost.numFmt = '#,##0.00';
-    cCost.font = { name: fontName, size: 10, color: { argb: '0B5394' } };
+    cCost.font = { name: fontName, size: 10, bold: true, color: { argb: NAVY } };
     cCost.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: INPUT_BG } };
     cCost.border = thinBorder;
     cCost.alignment = { horizontal: 'center' };
+    cCost.protection = { locked: false };
 
     let emv = 0;
+    let grossSqMean = 0;
     matrix.states.forEach((st, j) => {
       const payoff = matrix.payoffs[i]?.[j] ?? 0;
       emv += st.probability * payoff;
+      grossSqMean += st.probability * payoff * payoff;
       const c = wsInputs.getCell(r, 3 + j);
       c.value = payoff;
       c.numFmt = '#,##0.00';
-      c.font = { name: fontName, size: 10, color: { argb: '0B5394' } };
+      c.font = { name: fontName, size: 10, bold: true, color: { argb: NAVY } };
       c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: INPUT_BG } };
       c.border = thinBorder;
       c.alignment = { horizontal: 'center' };
+      c.protection = { locked: false };
     });
+    const grossMean = emv;
     emv -= Math.abs(alt.upfrontCost);
     altEmvs.push(emv);
+    const varianceVal = Math.max(0, grossSqMean - grossMean * grossMean);
+    const stdDevVal = Math.sqrt(varianceVal);
+    const cvRatio = Math.abs(emv) < 1e-6 ? 0 : stdDevVal / Math.abs(emv);
 
     const cEmv = wsInputs.getCell(r, emvColIdx);
     cEmv.value = {
@@ -303,9 +346,56 @@ export async function buildDecisionTreeWorkbook(
       result: Number(emv.toFixed(2)),
     };
     cEmv.numFmt = '#,##0.00';
-    cEmv.font = { name: fontName, size: 10, bold: true, color: { argb: NAVY } };
+    cEmv.font = { name: fontName, size: 10, bold: true, color: { argb: FORMULA_BLUE } };
+    cEmv.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEADER_BG } };
     cEmv.border = thinBorder;
     cEmv.alignment = { horizontal: 'center' };
+    cEmv.protection = { locked: true };
+
+    const cVar = wsInputs.getCell(r, varColIdx);
+    cVar.value = {
+      formula: `MAX(0,SUMPRODUCT(C${r}:${lastStateColLetter}${r},C${r}:${lastStateColLetter}${r},$C$5:$${lastStateColLetter}$5)-(${emvColLetter}${r}+B${r})^2)`,
+      result: Number(varianceVal.toFixed(2)),
+    };
+    cVar.numFmt = '#,##0';
+    cVar.font = { name: fontName, size: 10, bold: true, color: { argb: FORMULA_BLUE } };
+    cVar.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEADER_BG } };
+    cVar.border = thinBorder;
+    cVar.alignment = { horizontal: 'center' };
+    cVar.protection = { locked: true };
+
+    const cStd = wsInputs.getCell(r, stdColIdx);
+    cStd.value = {
+      formula: `SQRT(${varColLetter}${r})`,
+      result: Number(stdDevVal.toFixed(2)),
+    };
+    cStd.numFmt = '#,##0.00';
+    cStd.font = { name: fontName, size: 10, bold: true, color: { argb: FORMULA_BLUE } };
+    cStd.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEADER_BG } };
+    cStd.border = thinBorder;
+    cStd.alignment = { horizontal: 'center' };
+    cStd.protection = { locked: true };
+
+    const cCv = wsInputs.getCell(r, cvColIdx);
+    cCv.value = {
+      formula: `IF(ABS(${emvColLetter}${r})<0.000001,0,${stdColLetter}${r}/ABS(${emvColLetter}${r}))`,
+      result: Number(cvRatio.toFixed(4)),
+    };
+    cCv.numFmt = '0.0%';
+    cCv.font = {
+      name: fontName,
+      size: 10,
+      bold: true,
+      color: { argb: FORMULA_BLUE },
+    };
+    cCv.fill = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: cvRatio > 0.3 ? BAD_BG : GOOD_BG },
+    };
+    cCv.border = thinBorder;
+    cCv.alignment = { horizontal: 'center' };
+    cCv.protection = { locked: true };
   });
 
   // Row altEndRow + 1: Best payoff under each state (MAX per column minus upfrontCost)
@@ -335,10 +425,11 @@ export async function buildDecisionTreeWorkbook(
       result: Number(bestNet.toFixed(2)),
     };
     c.numFmt = '#,##0.00';
-    c.font = { name: fontName, size: 10, bold: true, color: { argb: GOOD_FG } };
+    c.font = { name: fontName, size: 10, bold: true, color: { argb: FORMULA_BLUE } };
     c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: GOOD_BG } };
     c.border = thinBorder;
     c.alignment = { horizontal: 'center' };
+    c.protection = { locked: true };
   });
 
   const matrixEmvStar = Math.max(...altEmvs);
@@ -348,10 +439,44 @@ export async function buildDecisionTreeWorkbook(
     result: Number(matrixEmvStar.toFixed(2)),
   };
   cEmvStarCell.numFmt = '#,##0.00';
-  cEmvStarCell.font = { name: fontName, size: 11, bold: true, color: { argb: NAVY } };
+  cEmvStarCell.font = { name: fontName, size: 11, bold: true, color: { argb: FORMULA_BLUE } };
   cEmvStarCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: GOLD_BG } };
   cEmvStarCell.border = thinBorder;
   cEmvStarCell.alignment = { horizontal: 'center' };
+  cEmvStarCell.protection = { locked: true };
+
+  // Unit 6 Double Verification Row at the bottom of Inputs sheet: checks SUM(probabilities) === 1.00
+  const chkBottomRow = bestStateRow + 2;
+  wsInputs.getCell(chkBottomRow, 1).value = isAr
+    ? 'التحقق المزدوج (CHK-01): مجموع الاحتمالات'
+    : 'Double Check (CHK-01): Probability Sum';
+  wsInputs.getCell(chkBottomRow, 1).font = { name: fontName, size: 10, bold: true, color: { argb: NAVY } };
+  wsInputs.getCell(chkBottomRow, 1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEADER_BG } };
+  wsInputs.getCell(chkBottomRow, 1).border = thinBorder;
+
+  wsInputs.mergeCells(`B${chkBottomRow}:${lastStateColLetter}${chkBottomRow}`);
+  const chkMsgCell = wsInputs.getCell(chkBottomRow, 2);
+  chkMsgCell.value = {
+    formula: `IF(ABS(SUM(C5:${lastStateColLetter}5)-1)>0.000001,"خطأ CHK-01: مجموع الاحتمالات يجب أن يساوي 100%","CHK-01 سليم: مجموع الاحتمالات = 100%")`,
+    result:
+      Math.abs(probSum - 1) > 1e-6
+        ? 'خطأ CHK-01: مجموع الاحتمالات يجب أن يساوي 100%'
+        : 'CHK-01 سليم: مجموع الاحتمالات = 100%',
+  };
+  chkMsgCell.font = {
+    name: fontName,
+    size: 10,
+    bold: true,
+    color: { argb: Math.abs(probSum - 1) <= 1e-6 ? GOOD_FG : BAD_FG },
+  };
+  chkMsgCell.fill = {
+    type: 'pattern',
+    pattern: 'solid',
+    fgColor: { argb: Math.abs(probSum - 1) <= 1e-6 ? GOOD_BG : BAD_BG },
+  };
+  chkMsgCell.border = thinBorder;
+  chkMsgCell.alignment = { horizontal: 'center' };
+  chkMsgCell.protection = { locked: true };
 
   // =========================================================
   // 3. Decision_Tree / هيكل الشجرة (Full Recursive Hierarchy)
@@ -682,6 +807,19 @@ export async function buildDecisionTreeWorkbook(
     wsChecks.getCell(r, 4).value = chk.rule;
     wsChecks.getCell(r, 4).border = thinBorder;
   });
+
+  // Protect all analytical sheets with password so formulas cannot be overwritten accidentally while leaving yellow input cells unlocked
+  const protectOpts = {
+    selectLockedCells: true,
+    selectUnlockedCells: true,
+    formatColumns: true,
+    formatRows: true,
+  };
+  await wsInputs.protect('MuhkamWare', protectOpts);
+  await wsTree.protect('MuhkamWare', protectOpts);
+  await wsEvpi.protect('MuhkamWare', protectOpts);
+  await wsSens.protect('MuhkamWare', protectOpts);
+  await wsChecks.protect('MuhkamWare', protectOpts);
 
   const buffer = await wb.xlsx.writeBuffer();
   return new Uint8Array(buffer);

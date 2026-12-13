@@ -1,6 +1,15 @@
 import ExcelJS from 'exceljs';
 import type { AppLang } from '../i18n/translations';
-import type { MM1Input, MM1Result, MMcInput, MMcResult } from './queueingSolver';
+import type {
+  CoreQueueMetrics,
+  MM1Input,
+  MM1Result,
+  MMcInput,
+  MMcResult,
+  QueueEconomicsResult,
+  RateTimeUnit,
+  WaitingCostBasis,
+} from './queueingSolver';
 
 export interface QueueingWorkbookOptions {
   lang: AppLang;
@@ -8,6 +17,18 @@ export interface QueueingWorkbookOptions {
   mm1Result: MM1Result;
   mmcInput: MMcInput;
   mmcResult: MMcResult;
+  coreConfig?: {
+    lambda: number;
+    mu: number;
+    c: number;
+    capacityK: number | null;
+    baseUnit: RateTimeUnit;
+    coreMetrics: CoreQueueMetrics;
+    cw: number;
+    cs: number;
+    policy: WaitingCostBasis;
+    economics: QueueEconomicsResult;
+  };
 }
 
 const SHEET_NAMES = {
@@ -16,6 +37,7 @@ const SHEET_NAMES = {
     mm1: 'M_M_1',
     inputs: 'MMc_المدخلات',
     staffing: 'جدول التوظيف',
+    economics: 'التحليل الاقتصادي',
     curve: 'منحنى الأداء',
     checks: 'الفحص',
   },
@@ -24,6 +46,7 @@ const SHEET_NAMES = {
     mm1: 'M_M_1',
     inputs: 'MMc_Inputs',
     staffing: 'Staffing_Table',
+    economics: 'Economic_Analysis',
     curve: 'Curve',
     checks: 'Checks',
   },
@@ -53,13 +76,14 @@ function quoteSheet(name: string): string {
 export async function buildQueueingWorkbook(
   opts: QueueingWorkbookOptions
 ): Promise<Uint8Array> {
-  const { lang, mm1Input, mm1Result, mmcInput, mmcResult } = opts;
+  const { lang, mm1Input, mm1Result, mmcInput, mmcResult, coreConfig } = opts;
   const isAr = lang === 'ar';
   const names = SHEET_NAMES[lang];
 
   const qMM1 = quoteSheet(names.mm1);
   const qInputs = quoteSheet(names.inputs);
   const qStaffing = quoteSheet(names.staffing);
+  const qEcon = quoteSheet(names.economics);
 
   const wb = new ExcelJS.Workbook();
   wb.creator = 'MuhkamWare (مُحْكَمْوِير)';
@@ -446,35 +470,216 @@ export async function buildQueueingWorkbook(
   });
 
   // =========================================================
-  // 6. Checks / الفحص
+  // 5B. Economic_Analysis / التحليل الاقتصادي (Yellow inputs, Blue formulas)
+  // =========================================================
+  if (coreConfig) {
+    const wsEcon = makeSheet(names.economics);
+    wsEcon.columns = [
+      { width: 12 },
+      { width: 14 },
+      { width: 14 },
+      { width: 16 },
+      { width: 18 },
+      { width: 18 },
+      { width: 20 },
+    ];
+
+    wsEcon.mergeCells('A1:G1');
+    wsEcon.getCell('A1').value = isAr
+      ? `التحليل الاقتصادي لطوابير الانتظار وتحديد c* (${coreConfig.coreMetrics.kendallNotation})`
+      : `Economic Queue Optimization & Optimal Server Count c* (${coreConfig.coreMetrics.kendallNotation})`;
+    wsEcon.getCell('A1').font = { name: fontName, size: 13, bold: true, color: { argb: 'FFFFFF' } };
+    wsEcon.getCell('A1').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } };
+
+    const YELLOW_INPUT = 'FFFFEB3B';
+    const BLUE_FONT = 'FF0000FF';
+
+    wsEcon.getCell('A3').value = isAr ? 'تكلفة انتظار العميل Cw' : 'Waiting Cost Cw';
+    wsEcon.getCell('A3').border = thinBorder;
+    wsEcon.getCell('B3').value = coreConfig.cw;
+    wsEcon.getCell('B3').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: YELLOW_INPUT } };
+    wsEcon.getCell('B3').font = { name: fontName, size: 10, bold: true, color: { argb: NAVY } };
+    wsEcon.getCell('B3').numFmt = '#,##0.00';
+    wsEcon.getCell('B3').border = thinBorder;
+    wsEcon.getCell('B3').alignment = { horizontal: 'center' };
+
+    wsEcon.getCell('A4').value = isAr ? 'تكلفة الخادم Cs' : 'Server Cost Cs';
+    wsEcon.getCell('A4').border = thinBorder;
+    wsEcon.getCell('B4').value = coreConfig.cs;
+    wsEcon.getCell('B4').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: YELLOW_INPUT } };
+    wsEcon.getCell('B4').font = { name: fontName, size: 10, bold: true, color: { argb: NAVY } };
+    wsEcon.getCell('B4').numFmt = '#,##0.00';
+    wsEcon.getCell('B4').border = thinBorder;
+    wsEcon.getCell('B4').alignment = { horizontal: 'center' };
+
+    wsEcon.getCell('D3').value = isAr ? 'أساس التكلفة' : 'Cost Basis';
+    wsEcon.getCell('D3').border = thinBorder;
+    wsEcon.getCell('E3').value = coreConfig.policy;
+    wsEcon.getCell('E3').border = thinBorder;
+    wsEcon.getCell('E3').alignment = { horizontal: 'center' };
+
+    const econRowCount = Math.min(12, coreConfig.economics.rows.filter((r) => r.stable).length);
+    const startRow = 7;
+    const endRow = startRow + Math.max(0, econRowCount - 1);
+
+    wsEcon.getCell('D4').value = isAr ? 'العدد الاقتصادي الأمثل c*' : 'Optimal Servers c*';
+    wsEcon.getCell('D4').font = { name: fontName, size: 10, bold: true, color: { argb: NAVY } };
+    wsEcon.getCell('D4').border = thinBorder;
+    wsEcon.getCell('E4').value =
+      econRowCount > 0
+        ? {
+            formula: `INDEX(A${startRow}:A${endRow},MATCH(MIN(F${startRow}:F${endRow}),F${startRow}:F${endRow},0))`,
+            result: coreConfig.economics.optimalC ?? 0,
+          }
+        : coreConfig.economics.optimalC ?? 0;
+    wsEcon.getCell('E4').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: GOOD_BG } };
+    wsEcon.getCell('E4').font = { name: fontName, size: 11, bold: true, color: { argb: BLUE_FONT } };
+    wsEcon.getCell('E4').border = thinBorder;
+    wsEcon.getCell('E4').alignment = { horizontal: 'center' };
+
+    [
+      'c',
+      'ρ',
+      coreConfig.policy === 'Ls' ? 'Ls' : 'Lq',
+      'E(WC)',
+      'E(SC)',
+      'E(TC)',
+      isAr ? 'التوصية' : 'Status',
+    ].forEach((h, idx) => {
+      const cell = wsEcon.getCell(6, 1 + idx);
+      cell.value = h;
+      cell.font = { name: fontName, size: 10, bold: true, color: { argb: NAVY } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEADER_BG } };
+      cell.border = thinBorder;
+      cell.alignment = { horizontal: 'center' };
+    });
+
+    coreConfig.economics.rows
+      .filter((r) => r.stable)
+      .slice(0, 12)
+      .forEach((rowObj, i) => {
+        const r = startRow + i;
+        const qty = coreConfig.policy === 'Ls' ? rowObj.Ls : rowObj.Lq;
+
+        wsEcon.getCell(r, 1).value = rowObj.c;
+        wsEcon.getCell(r, 1).border = thinBorder;
+        wsEcon.getCell(r, 1).alignment = { horizontal: 'center' };
+
+        wsEcon.getCell(r, 2).value = Number(rowObj.rho.toFixed(4));
+        wsEcon.getCell(r, 2).numFmt = '0.0%';
+        wsEcon.getCell(r, 2).border = thinBorder;
+
+        wsEcon.getCell(r, 3).value = Number(qty.toFixed(4));
+        wsEcon.getCell(r, 3).numFmt = '0.000';
+        wsEcon.getCell(r, 3).border = thinBorder;
+
+        wsEcon.getCell(r, 4).value = {
+          formula: `$B$3*C${r}`,
+          result: Number(rowObj.expectedWaitingCost.toFixed(2)),
+        };
+        wsEcon.getCell(r, 4).font = { name: fontName, size: 10, color: { argb: BLUE_FONT } };
+        wsEcon.getCell(r, 4).numFmt = '#,##0.00';
+        wsEcon.getCell(r, 4).border = thinBorder;
+
+        wsEcon.getCell(r, 5).value = {
+          formula: `$B$4*A${r}`,
+          result: Number(rowObj.expectedServiceCost.toFixed(2)),
+        };
+        wsEcon.getCell(r, 5).font = { name: fontName, size: 10, color: { argb: BLUE_FONT } };
+        wsEcon.getCell(r, 5).numFmt = '#,##0.00';
+        wsEcon.getCell(r, 5).border = thinBorder;
+
+        wsEcon.getCell(r, 6).value = {
+          formula: `D${r}+E${r}`,
+          result: Number(rowObj.totalExpectedCost.toFixed(2)),
+        };
+        wsEcon.getCell(r, 6).font = { name: fontName, size: 10, bold: true, color: { argb: BLUE_FONT } };
+        wsEcon.getCell(r, 6).numFmt = '#,##0.00';
+        wsEcon.getCell(r, 6).border = thinBorder;
+
+        const cStatus = wsEcon.getCell(r, 7);
+        cStatus.value = {
+          formula: `IF(A${r}=$E$4,"${isAr ? 'الأمثل ★' : 'Optimal ★'}","")`,
+          result: rowObj.isOptimal ? (isAr ? 'الأمثل ★' : 'Optimal ★') : '',
+        };
+        cStatus.font = { name: fontName, size: 10, bold: true, color: { argb: GOOD_FG } };
+        cStatus.fill = {
+          type: 'pattern',
+          pattern: 'solid',
+          fgColor: { argb: rowObj.isOptimal ? GOOD_BG : 'FFFFFF' },
+        };
+        cStatus.border = thinBorder;
+        cStatus.alignment = { horizontal: 'center' };
+      });
+  }
+
+  // =========================================================
+  // 6. Checks / الفحص (CHK-Q1..Q3 + Erlang C Checks)
   // =========================================================
   const wsChecks = makeSheet(names.checks);
-  wsChecks.columns = [{ width: 10 }, { width: 34 }, { width: 26 }, { width: 44 }];
+  wsChecks.columns = [{ width: 12 }, { width: 34 }, { width: 26 }, { width: 48 }];
   wsChecks.mergeCells('A1:D1');
-  wsChecks.getCell('A1').value = isAr ? 'ورقة الفحص الآلي لنماذج الانتظار' : 'Queueing Model Validation Checks';
+  wsChecks.getCell('A1').value = isAr
+    ? 'ورقة الفحص الآلي الصارم لنماذج صفوف الانتظار (CHK-Q1..Q3)'
+    : 'Zero-Defect Queueing Validation Checks (CHK-Q1..Q3)';
   wsChecks.getCell('A1').font = { name: fontName, size: 13, bold: true, color: { argb: 'FFFFFF' } };
   wsChecks.getCell('A1').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } };
 
+  const activeCore = coreConfig?.coreMetrics;
+  const q1Ok = activeCore
+    ? activeCore.lambda > 0 && activeCore.mu > 0 && activeCore.c >= 1
+    : mmcInput.lambdaPerMin > 0 && mmcInput.serviceTimeMin > 0;
+  const q2Ok = activeCore ? activeCore.stable : mm1Result.stable;
+  const q3Ok = activeCore ? Number.isInteger(activeCore.c) && activeCore.c >= 1 : true;
+
   const checks = [
     {
-      num: 'CHK-01',
-      title: isAr ? 'استقرار M/M/1 (ρ < 1)' : 'M/M/1 Stability (ρ < 1)',
-      formula: `IF(${qMM1}!B6<1,"${isAr ? 'مستقر' : 'Stable'}","${isAr ? 'غير مستقر' : 'Unstable'}")`,
-      result: mm1Result.stable ? (isAr ? 'مستقر' : 'Stable') : isAr ? 'غير مستقر' : 'Unstable',
-      rule: isAr ? 'يجب أن يكون معدل الخدمة أعلى من معدل الوصول.' : 'Service rate μ must exceed arrival rate λ.',
-      ok: mm1Result.stable,
+      num: 'CHK-Q1',
+      title: isAr ? 'القيم الموجبة (λ > 0, μ > 0, c ≥ 1)' : 'Positive Rates & Servers (CHK-Q1)',
+      formula: `IF(AND(Lam>0,ST>0),"${isAr ? 'سليم' : 'PASS'}","${isAr ? 'مخالفة' : 'FAIL'}")`,
+      result: q1Ok ? (isAr ? 'سليم' : 'PASS') : isAr ? 'مخالفة' : 'FAIL',
+      rule: isAr
+        ? 'معدلات الوصول والخدمة وعدد الخوادم يجب أن تكون موجبة.'
+        : 'Arrival rate, service rate, and server count must be strictly positive.',
+      ok: q1Ok,
     },
     {
-      num: 'CHK-02',
-      title: isAr ? 'صلاحية مدخلات M/M/c وهدف الخدمة' : 'M/M/c Parameters & Target < 100%',
+      num: 'CHK-Q2',
+      title: isAr ? 'شرط الاستقرار الهندسي (ρ < 1)' : 'Stability Condition ρ < 1 (CHK-Q2)',
+      formula: `IF(${qMM1}!B6<1,"${isAr ? 'مستقر' : 'PASS'}","${isAr ? 'غير مستقر' : 'FAIL'}")`,
+      result: q2Ok ? (isAr ? 'مستقر' : 'PASS') : isAr ? 'غير مستقر' : 'FAIL',
+      rule: isAr
+        ? 'يجب أن يكون λ < c × μ (أو ρ < 1) لمنع تضخم الطابور إلى ما لا نهاية.'
+        : 'Traffic intensity ρ = λ/(c·μ) must be < 1 to avoid infinite queue growth.',
+      ok: q2Ok,
+    },
+    {
+      num: 'CHK-Q3',
+      title: isAr ? 'التكامل العددي للخوادم c (Integer)' : 'Integer Server Count c (CHK-Q3)',
+      formula: coreConfig ? `IF(MOD(${coreConfig.c},1)=0,"${isAr ? 'صحيح' : 'PASS'}","FAIL")` : `"PASS"`,
+      result: q3Ok ? (isAr ? 'صحيح' : 'PASS') : 'FAIL',
+      rule: isAr
+        ? 'يجب أن يكون عدد الخوادم c (والسعة K) عدداً صحيحاً موجباً.'
+        : 'Server count c (and capacity K if used) must be positive integers.',
+      ok: q3Ok,
+    },
+    {
+      num: 'CHK-SLA',
+      title: isAr ? 'صلاحية مدخلات Erlang C والتغيب' : 'Erlang C Target < 100% & Shrinkage',
       formula: `IF(AND(Lam>0,ST>0,SLT>0,SLT<1,Shrink>=0,Shrink<1),"${
-        isAr ? 'سليم' : 'Valid'
-      }","${isAr ? 'خطأ إدخال' : 'Invalid'}")`,
-      result: mmcResult.valid && mmcInput.targetSL < 1 ? (isAr ? 'سليم' : 'Valid') : isAr ? 'خطأ إدخال' : 'Invalid',
+        isAr ? 'سليم' : 'PASS'
+      }","${isAr ? 'خطأ إدخال' : 'FAIL'}")`,
+      result: mmcResult.valid && mmcInput.targetSL < 1 ? (isAr ? 'سليم' : 'PASS') : isAr ? 'خطأ إدخال' : 'FAIL',
       rule: isAr ? 'مستوى الخدمة المستهدف < 100% ونسبة التغيب < 100%.' : 'Target SL must be strictly < 100% and Shrinkage < 100%.',
       ok: mmcResult.valid && mmcInput.targetSL < 1,
     },
   ];
+
+  // Ensure qEcon formula link notice if created
+  if (coreConfig) {
+    wsChecks.getCell('A9').value = isAr ? 'مرجع ورقة التحليل الاقتصادي:' : 'Economic Sheet Reference:';
+    wsChecks.getCell('B9').value = `${qEcon}!E4`;
+  }
 
   checks.forEach((chk, i) => {
     const r = 4 + i;

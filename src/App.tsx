@@ -22,6 +22,7 @@ import { AppliedCapstoneView } from './components/AppliedCapstoneView';
 import { AuditMethodologyView } from './components/AuditMethodologyView';
 import { BrandLogo } from './components/BrandLogo';
 import { DecisionTreeEvpiView } from './components/DecisionTreeEvpiView';
+import { DecisionTriageView } from './components/DecisionTriageView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ExecutiveKpiSummaryCard } from './components/ExecutiveKpiSummaryCard';
 import { IEDownloadsHub } from './components/IEDownloadsHub';
@@ -175,23 +176,28 @@ const HomeView: React.FC = () => {
 
               {/* Compact SVG Tree Preview */}
               <svg
-                viewBox="0 0 320 84"
-                className="w-full h-20 bg-white border border-[#EFECE4]"
+                viewBox="0 0 340 86"
+                className="w-full h-22 bg-white border border-[#EFECE4]"
                 aria-hidden="true"
                 style={{ direction: 'ltr' }}
               >
-                <path d="M 32 42 C 75 42, 75 20, 125 20" fill="none" stroke="#C89B3C" strokeWidth="2.5" />
-                <path d="M 32 42 C 75 42, 75 64, 125 64" fill="none" stroke="#CBD5E1" strokeWidth="1.5" strokeDasharray="4 3" />
-                <path d="M 125 20 C 165 20, 175 12, 225 12" fill="none" stroke="#C89B3C" strokeWidth="2" />
+                <path d="M 32 43 C 75 43, 75 20, 125 20" fill="none" stroke="#137333" strokeWidth="2.5" />
+                <path d="M 32 43 C 75 43, 75 66, 125 66" fill="none" stroke="#CBD5E1" strokeWidth="1.5" strokeDasharray="4 3" />
+                <path d="M 125 20 C 165 20, 175 12, 225 12" fill="none" stroke="#137333" strokeWidth="2" />
                 <path d="M 125 20 C 165 20, 175 34, 225 34" fill="none" stroke="#64748B" strokeWidth="1.5" />
-                <rect x="24" y="34" width="14" height="14" fill="#122D4A" stroke="#C89B3C" strokeWidth="2" />
-                <circle cx="125" cy="20" r="7" fill="#C89B3C" stroke="#122D4A" strokeWidth="1.5" />
-                <circle cx="125" cy="64" r="6" fill="#FFF8E1" stroke="#9E7823" strokeWidth="1.5" />
-                <polygon points="222,7 232,12 222,17" fill="#122D4A" />
+                <rect x="24" y="35" width="14" height="14" fill="#137333" stroke="#0F5C29" strokeWidth="2" />
+                <circle cx="125" cy="20" r="7" fill="#E6F4EA" stroke="#137333" strokeWidth="1.8" />
+                <circle cx="125" cy="66" r="6" fill="#F8FAFC" stroke="#94A3B8" strokeWidth="1.5" />
+                <polygon points="222,7 232,12 222,17" fill="#137333" />
                 <polygon points="222,29 232,34 222,39" fill="#64748B" />
-                <text x="238" y="15" fontSize="9.5" fontFamily="monospace" fontWeight="700" fill="#137333">+500k (60%)</text>
-                <text x="238" y="37" fontSize="9.5" fontFamily="monospace" fill="#C5221F">-200k (40%)</text>
-                <text x="137" y="67" fontSize="9" fontFamily="monospace" fill="#64748B">EMV 200k //</text>
+                <text x="58" y="16" fontSize="8.5" fontFamily="sans-serif" fontWeight="700" fill="#137333">
+                  {isAr ? 'البديل أ (الأمثل)' : 'Alt A (Optimal)'}
+                </text>
+                <text x="237" y="15" fontSize="9.5" fontFamily="monospace" fontWeight="700" fill="#137333">+500k (60%)</text>
+                <text x="237" y="37" fontSize="9.5" fontFamily="monospace" fill="#C5221F">-200k (40%)</text>
+                <text x="137" y="69" fontSize="9" fontFamily="sans-serif" fill="#64748B" textDecoration="line-through">
+                  {isAr ? 'EMV (البديل ب): 200k //' : 'EMV (Alt B): 200k //'}
+                </text>
               </svg>
 
               <div className="grid grid-cols-3 gap-2 text-center">
@@ -217,6 +223,12 @@ const HomeView: React.FC = () => {
               >
                 <span>{isAr ? 'افتح حاسبة شجرة القرارات الآن' : 'Launch Decision Tree & EVPI'}</span>
                 <ForwardArrow className="w-3.5 h-3.5" />
+              </Link>
+              <Link
+                to={localizedPath('/departments/industrial-engineering/decision-triage')}
+                className="font-medium text-[#137333] hover:underline underline-offset-4"
+              >
+                {isAr ? 'الفرز والتقييم والقرار' : 'Sort, Score & Decide'}
               </Link>
               <Link
                 to={localizedPath('/departments/industrial-engineering/operations-research/optitools-bundle')}
@@ -717,6 +729,10 @@ const LocalizedShell: React.FC = () => {
           <Route
             path="departments/industrial-engineering/operations-research/decision-tree-evpi"
             element={<DecisionTreeEvpiView />}
+          />
+          <Route
+            path="departments/industrial-engineering/decision-triage"
+            element={<DecisionTriageView />}
           />
           <Route
             path="departments/industrial-engineering/calculators"

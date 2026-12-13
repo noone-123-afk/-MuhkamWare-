@@ -123,6 +123,11 @@ export const DEPARTMENTS: Department[] = [
         to: '/departments/industrial-engineering/operations-research/decision-tree-evpi',
       },
       {
+        labelAr: 'الفرز والتقييم والقرار (Sort, Score & Decide)',
+        labelEn: 'Sort, Score & Decide (Calibrated Triage)',
+        to: '/departments/industrial-engineering/decision-triage',
+      },
+      {
         labelAr: 'حزمة OptiTools (الورديات · النقل · خلطة المنتجات)',
         labelEn: 'OptiTools Suite (Shifts · Transport · Product Mix)',
         to: '/departments/industrial-engineering/operations-research/optitools-bundle',
@@ -238,6 +243,17 @@ export const QUICK_GOAL_ROUTES: QuickGoalRoute[] = [
     departmentLabelEn: 'Industrial Eng. · Available Now',
     status: 'available',
     to: '/departments/industrial-engineering/operations-research/monte-carlo',
+  },
+  {
+    id: 'decision-triage',
+    titleAr: 'فرز وتقييم المشاريع وتقارير الجودة (Sort, Score & Decide)',
+    titleEn: 'Sort, Score & Decide: Proposal & Quality Triage',
+    descAr: 'تقييم الطلبات عبر بوابات نعم/لا الاحتمالية، تصنيف مسار المعالجة، وترتيب الأولوية حسب سلم الدرجات.',
+    descEn: 'Screen proposals and CAPA reports with calibrated yes/no checks, routing choices, and rubric scoring.',
+    departmentLabelAr: 'الهندسة الصناعية · متاح الآن',
+    departmentLabelEn: 'Industrial Eng. · Available Now',
+    status: 'available',
+    to: '/departments/industrial-engineering/decision-triage',
   },
   {
     id: 'accounting-modeling',

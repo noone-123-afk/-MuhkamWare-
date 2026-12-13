@@ -23,6 +23,8 @@ export interface AuditReportExportButtonProps {
   interpretation: string;
   variant?: 'default' | 'compact';
   className?: string;
+  getDiagramPngDataUrl?: () => Promise<string | null>;
+  diagramCaption?: string;
 }
 
 const HTML2PDF_CDN =
@@ -94,6 +96,8 @@ export const AuditReportExportButton: React.FC<AuditReportExportButtonProps> = (
   interpretation,
   variant = 'default',
   className = '',
+  getDiagramPngDataUrl,
+  diagramCaption,
 }) => {
   const { lang, dir } = useLanguage();
   const isAr = lang === 'ar';
@@ -185,6 +189,21 @@ export const AuditReportExportButton: React.FC<AuditReportExportButtonProps> = (
         )
         .join('');
 
+      const diagramPng = getDiagramPngDataUrl
+        ? await getDiagramPngDataUrl().catch(() => null)
+        : null;
+      const diagramHtml = diagramPng
+        ? `
+        <div style="margin-bottom:16px;">
+          <h2 style="margin:0 0 8px; font-size:14px; font-weight:700; color:#122d4a; border-bottom:1px solid #e3e0d8; padding-bottom:4px;">${escapeHtml(
+            diagramCaption || (isAr ? 'مخطط شجرة القرارات' : 'Decision Tree Diagram')
+          )}</h2>
+          <div style="padding:8px; border:1px solid #d5d0c5; background:#faf9f6; text-align:center;">
+            <img src="${diagramPng}" alt="Decision Tree" style="max-width:100%; max-height:280px; object-fit:contain; display:block; margin:0 auto;" />
+          </div>
+        </div>`
+        : '';
+
       const container = document.createElement('div');
       container.style.cssText = `width:740px; padding:24px 28px; background:#ffffff; color:#122d4a; direction:${dir}; font-family:"IBM Plex Sans Arabic","Plus Jakarta Sans",Tahoma,Arial,sans-serif; line-height:1.6;`;
       container.innerHTML = `
@@ -225,6 +244,8 @@ export const AuditReportExportButton: React.FC<AuditReportExportButtonProps> = (
             <tbody>${inputsHtml}</tbody>
           </table>
         </div>
+
+        ${diagramHtml}
 
         <div style="margin-bottom:16px;">
           <h2 style="margin:0 0 8px; font-size:14px; font-weight:700; color:#122d4a; border-bottom:1px solid #e3e0d8; padding-bottom:4px;">${

@@ -75,11 +75,31 @@ export const ChkSheetPanel: React.FC<ChkSheetPanelProps> = ({
               }`}
             >
               <div className="flex items-start justify-between gap-2">
-                <span className="text-[11px] font-bold font-mono-num text-[#122D4A]">
-                  {rule.id}
-                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] font-bold font-mono-num text-[#122D4A]">
+                    {rule.id}
+                  </span>
+                  {rule.priority && (
+                    <span
+                      className={`text-[10px] font-bold px-1.5 py-0.5 border ${
+                        rule.priority === 'Critical'
+                          ? 'bg-[#FCE8E6]/60 text-[#9F1D1B] border-[#F2B8B5]'
+                          : rule.priority === 'Warning'
+                          ? 'bg-[#FFF8E1] text-[#8D6513] border-[#E6C770]'
+                          : 'bg-[#EEF4FB] text-[#0B5394] border-[#D3E0EE]'
+                      }`}
+                    >
+                      {rule.priority}
+                    </span>
+                  )}
+                  {(rule.checkType || rule.standardTag) && (
+                    <span className="text-[10px] font-medium text-[#5A6B7C] border-s border-[#E3E0D8] ps-1.5">
+                      {rule.checkType || rule.standardTag}
+                    </span>
+                  )}
+                </div>
                 <span
-                  className={`inline-flex items-center gap-1 text-[11px] font-bold ${
+                  className={`inline-flex items-center gap-1 text-[11px] font-bold shrink-0 ${
                     passed ? 'text-[#137333]' : 'text-[#C5221F]'
                   }`}
                 >
@@ -110,6 +130,14 @@ export const ChkSheetPanel: React.FC<ChkSheetPanelProps> = ({
               >
                 {isAr ? rule.detailAr : rule.detailEn}
               </p>
+              {!passed && (rule.actionAr || rule.actionEn) && (
+                <p className="text-[10.5px] leading-relaxed text-[#7A5B11] bg-[#FFF8E1]/70 border border-[#E6C770]/70 px-2 py-1">
+                  <span className="font-bold">
+                    {isAr ? 'الإجراء المطلوب: ' : 'Action: '}
+                  </span>
+                  {isAr ? rule.actionAr : rule.actionEn}
+                </p>
+              )}
               <p className="text-[11px] font-mono-num font-semibold text-[#5A6B7C] pt-1 border-t border-[#EFECE4]">
                 {isAr ? rule.measuredLabelAr : rule.measuredLabelEn}
               </p>

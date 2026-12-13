@@ -13,6 +13,62 @@ interface D3DecisionTreeDiagramProps {
   root: EvaluatedNode;
   isAr: boolean;
   isValid: boolean;
+  optimalRootChildOverrideId?: string | null;
+}
+
+export async function captureSvgElementToPngDataUrl(
+  selector = '#muhkamware-dtree-svg'
+): Promise<string | null> {
+  const svgEl = document.querySelector<SVGSVGElement>(selector);
+  if (!svgEl) return null;
+  const vb = svgEl.viewBox?.baseVal;
+  const w = vb && vb.width > 0 ? vb.width : Number(svgEl.getAttribute('width')) || 760;
+  const h = vb && vb.height > 0 ? vb.height : Number(svgEl.getAttribute('height')) || 340;
+
+  const clone = svgEl.cloneNode(true) as SVGSVGElement;
+  clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  clone.setAttribute('width', String(w));
+  clone.setAttribute('height', String(h));
+
+  const bgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  bgRect.setAttribute('width', String(w));
+  bgRect.setAttribute('height', String(h));
+  bgRect.setAttribute('fill', '#FFFFFF');
+  clone.insertBefore(bgRect, clone.firstChild);
+
+  const serialized = new XMLSerializer().serializeToString(clone);
+  const svgBlob = new Blob([serialized], { type: 'image/svg+xml;charset=utf-8' });
+  const url = URL.createObjectURL(svgBlob);
+
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = 2;
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(w * scale);
+      canvas.height = Math.round(h * scale);
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.scale(scale, scale);
+        ctx.drawImage(img, 0, 0, w, h);
+        try {
+          resolve(canvas.toDataURL('image/png'));
+        } catch {
+          resolve(null);
+        }
+      } else {
+        resolve(null);
+      }
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(null);
+    };
+    img.src = url;
+  });
 }
 
 interface TreeDatum {
@@ -52,17 +108,48 @@ function safeNum(val: number, fallback = 0): number {
   return Number.isFinite(val) ? val : fallback;
 }
 
+function toTreeDatumWithOverride(
+  node: EvaluatedNode,
+  parentType: TreeNodeType | null,
+  isOptimalPath: boolean,
+  optimalRootChildOverrideId?: string | null,
+  isRoot = false
+): TreeDatum {
+  const chosenId =
+    isRoot && optimalRootChildOverrideId ? optimalRootChildOverrideId : node.optimalChildId;
+  return {
+    node,
+    parentType,
+    isOptimalPath,
+    children:
+      node.children.length > 0
+        ? node.children.map((ch) => {
+            const childOpt =
+              isOptimalPath && (node.type !== 'decision' || chosenId === ch.id);
+            return toTreeDatumWithOverride(ch, node.type, childOpt, undefined, false);
+          })
+        : undefined,
+  };
+}
+
 export const D3DecisionTreeDiagram: React.FC<D3DecisionTreeDiagramProps> = ({
   root,
   isAr,
   isValid,
+  optimalRootChildOverrideId,
 }) => {
   const [zoom, setZoom] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
 
   const layout = useMemo(() => {
-    const datum = toTreeDatum(root, null, true);
+    const datum = toTreeDatumWithOverride(
+      root,
+      null,
+      true,
+      optimalRootChildOverrideId,
+      true
+    );
     const rootHier = hierarchy<TreeDatum>(datum, (d) => d.children);
 
     const rowHeight = 90;
@@ -111,7 +198,7 @@ export const D3DecisionTreeDiagram: React.FC<D3DecisionTreeDiagramProps> = ({
       .y(getPy);
 
     return { nodes, links, width, height, getPx, getPy, linkGen };
-  }, [root, isAr]);
+  }, [root, isAr, optimalRootChildOverrideId]);
 
   const selectedNode = useMemo(() => {
     if (!selectedId) return layout.nodes[0]?.data ?? null;
@@ -209,16 +296,16 @@ export const D3DecisionTreeDiagram: React.FC<D3DecisionTreeDiagramProps> = ({
             <span>{isAr ? 'نهاية ◁' : 'Terminal ◁'}</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block w-5 h-[3px] bg-[#C89B3C]" />
-            <span className="font-medium text-[#122D4A]">
-              {isAr ? 'المسار الأمثل' : 'Optimal Path'}
+            <span className="inline-block w-5 h-[3.5px] bg-[#137333]" />
+            <span className="font-semibold text-[#137333]">
+              {isAr ? 'المسار الأمثل (EMV*)' : 'Optimal Path (EMV*)'}
             </span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span dir="ltr" className="font-mono-num font-bold text-[#C5221F]">
+            <span dir="ltr" className="font-mono-num font-bold text-[#64748B] line-through">
               //
             </span>
-            <span>{isAr ? 'فرع مستبعد' : 'Pruned Branch'}</span>
+            <span>{isAr ? 'فرع مستبعد (Pruning)' : 'Pruned Suboptimal Branch'}</span>
           </span>
         </div>
 
@@ -283,6 +370,7 @@ export const D3DecisionTreeDiagram: React.FC<D3DecisionTreeDiagramProps> = ({
         style={{ maxHeight: '560px' }}
       >
         <svg
+          id="muhkamware-dtree-svg"
           ref={svgRef}
           style={{ direction: 'ltr' }}
           width={Math.round(layout.width * zoom)}
@@ -332,12 +420,12 @@ export const D3DecisionTreeDiagram: React.FC<D3DecisionTreeDiagramProps> = ({
                     fill="none"
                     stroke={
                       isOptimalEdge
-                        ? '#C89B3C'
+                        ? '#137333'
                         : isPruned
                         ? '#CBD5E1'
                         : '#64748B'
                     }
-                    strokeWidth={isOptimalEdge ? 3 : 1.75}
+                    strokeWidth={isOptimalEdge ? 3.5 : 1.75}
                     strokeDasharray={isPruned ? '5 4' : undefined}
                   />
 
@@ -349,7 +437,7 @@ export const D3DecisionTreeDiagram: React.FC<D3DecisionTreeDiagramProps> = ({
                         y1="7"
                         x2="1"
                         y2="-7"
-                        stroke="#C5221F"
+                        stroke="#64748B"
                         strokeWidth="2"
                       />
                       <line
@@ -357,7 +445,7 @@ export const D3DecisionTreeDiagram: React.FC<D3DecisionTreeDiagramProps> = ({
                         y1="7"
                         x2="7"
                         y2="-7"
-                        stroke="#C5221F"
+                        stroke="#64748B"
                         strokeWidth="2"
                       />
                     </g>
@@ -372,7 +460,7 @@ export const D3DecisionTreeDiagram: React.FC<D3DecisionTreeDiagramProps> = ({
                       fontSize="10.5"
                       fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
                       fontWeight={600}
-                      fill={isOptimalEdge ? '#7A5B11' : '#475569'}
+                      fill={isOptimalEdge ? '#0F5C29' : isPruned ? '#94A3B8' : '#475569'}
                       style={{
                         paintOrder: 'stroke',
                         stroke: '#FAF9F6',
@@ -448,8 +536,8 @@ export const D3DecisionTreeDiagram: React.FC<D3DecisionTreeDiagramProps> = ({
                       y={-11}
                       width={22}
                       height={22}
-                      fill={isOpt ? '#122D4A' : '#FFFFFF'}
-                      stroke={isOpt ? '#C89B3C' : '#122D4A'}
+                      fill={isOpt ? '#137333' : '#FFFFFF'}
+                      stroke={isOpt ? '#0F5C29' : '#64748B'}
                       strokeWidth={isOpt ? 2.5 : 2}
                     />
                   ) : node.type === 'chance' ? (
@@ -461,15 +549,15 @@ export const D3DecisionTreeDiagram: React.FC<D3DecisionTreeDiagramProps> = ({
                         invalidChance
                           ? '#FCE8E6'
                           : isOpt
-                          ? '#C89B3C'
-                          : '#FFF8E1'
+                          ? '#E6F4EA'
+                          : '#F8FAFC'
                       }
                       stroke={
                         invalidChance
                           ? '#C5221F'
                           : isOpt
-                          ? '#122D4A'
-                          : '#9E7823'
+                          ? '#137333'
+                          : '#94A3B8'
                       }
                       strokeWidth={invalidChance ? 2.5 : 2}
                       strokeDasharray={invalidChance ? '3 2' : undefined}
@@ -477,8 +565,8 @@ export const D3DecisionTreeDiagram: React.FC<D3DecisionTreeDiagramProps> = ({
                   ) : (
                     <polygon
                       points={isAr ? '9,-9 -11,0 9,9' : '-9,-9 11,0 -9,9'}
-                      fill={isOpt ? '#122D4A' : '#64748B'}
-                      stroke={isOpt ? '#C89B3C' : '#475569'}
+                      fill={isOpt ? '#137333' : '#94A3B8'}
+                      stroke={isOpt ? '#0F5C29' : '#64748B'}
                       strokeWidth={1.5}
                     />
                   )}
@@ -490,7 +578,8 @@ export const D3DecisionTreeDiagram: React.FC<D3DecisionTreeDiagramProps> = ({
                     textAnchor={isLeaf ? leafTextAnchor : 'middle'}
                     fontSize="11.5"
                     fontWeight={isOpt ? 700 : 600}
-                    fill={isOpt ? '#122D4A' : '#334155'}
+                    fill={isOpt ? '#0F5C29' : '#64748B'}
+                    textDecoration={!isOpt && pt.parent?.data.node.type === 'decision' ? 'line-through' : undefined}
                     style={{
                       paintOrder: 'stroke',
                       stroke: '#FAF9F6',

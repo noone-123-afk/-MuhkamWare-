@@ -27,6 +27,7 @@ import {
   applyTreeChanceOverrides,
   buildTreeFromMatrix,
   collectChanceNodes,
+  computeAlternativeRiskAndUtilityMetrics,
   computeMatrixProbabilitySensitivity,
   computeTreeChanceSensitivity,
   DEFAULT_MATRIX_AR,
@@ -45,14 +46,28 @@ import {
   type TreeNodeType,
 } from '../utils/decisionTreeSolver';
 import { downloadDecisionTreeWorkbook } from '../utils/decisionTreeExcel';
-import { D3DecisionTreeDiagram } from './D3DecisionTreeDiagram';
+import { downloadAuditedDecisionTreeSheetJs } from '../utils/decisionTreeSheetJsExport';
+import {
+  captureSvgElementToPngDataUrl,
+  D3DecisionTreeDiagram,
+} from './D3DecisionTreeDiagram';
 import { ChkSheetPanel } from './ChkSheetPanel';
 import { DecisionSensitivityMatrix } from './DecisionSensitivityMatrix';
+import { InfoTooltip } from './InfoTooltip';
+import { DecisionBreakEvenChart } from './DecisionBreakEvenChart';
+import { DecisionEviiBayesPanel } from './DecisionEviiBayesPanel';
+import { DecisionMonteCarloPanel } from './DecisionMonteCarloPanel';
+import { DecisionMonteCarloBatchPanel } from './DecisionMonteCarloBatchPanel';
+import Decimal from 'decimal.js';
 import {
-  buildChkSuite,
-  evaluateChk01ProbabilitySum,
-  evaluateChk05NonNegativity,
-} from '../utils/chkEngine';
+  DECISION_TREE_CHK_I18N_KEYS,
+  runDecisionTreeChkMiddleware,
+  toChkSuiteReport,
+} from '../utils/decisionTreeChk';
+import {
+  calculateNetEMV,
+  generateRecommendation,
+} from '../utils/decisionTreeEngine';
 
 type ActiveTab = 'workspace' | 'formulas' | 'methodology';
 type BuilderMode = 'matrix' | 'tree';
@@ -177,7 +192,7 @@ const VisualTreeBranch: React.FC<VisualTreeBranchProps> = ({
       <div
         className={`my-2 p-3 border flex flex-wrap items-center justify-between gap-3 transition-colors ${
           isOptimalPath
-            ? 'bg-[#FFFDF6] border-[#C89B3C]'
+            ? 'bg-[#E6F4EA]/55 border-[#137333]'
             : isPruned
             ? 'bg-[#FAF9F6] border-[#E3E0D8] opacity-70'
             : 'bg-white border-[#E3E0D8]'
@@ -190,7 +205,7 @@ const VisualTreeBranch: React.FC<VisualTreeBranchProps> = ({
               {isPruned && (
                 <span
                   dir="ltr"
-                  className="font-mono-num text-xs font-bold text-[#C5221F]"
+                  className="font-mono-num text-xs font-bold text-[#64748B]"
                   title={isAr ? 'فرع مستبعد (أقل من الأمثل)' : 'Pruned Suboptimal Branch'}
                 >
                   //
@@ -198,7 +213,11 @@ const VisualTreeBranch: React.FC<VisualTreeBranchProps> = ({
               )}
               <span
                 className={`text-sm ${
-                  isOptimalPath ? 'font-bold text-[#122D4A]' : 'font-medium text-[#3B4E62]'
+                  isOptimalPath
+                    ? 'font-bold text-[#0F5C29]'
+                    : isPruned
+                    ? 'font-medium text-[#64748B] line-through'
+                    : 'font-medium text-[#3B4E62]'
                 }`}
               >
                 {node.label}
@@ -358,25 +377,35 @@ const TreeEditorRow: React.FC<TreeEditorRowProps> = ({
   const normalizeChildProbs = () => {
     if (node.type !== 'chance' || node.children.length === 0) return;
     const sum = node.children.reduce((s, c) => s + Math.max(0, c.probability), 0);
-    onUpdate(node.id, (n) => ({
-      ...n,
-      children: n.children.map((ch, idx) => ({
-        ...ch,
-        probability:
-          sum > 0
-            ? idx === n.children.length - 1
-              ? Number(
-                  (
-                    1 -
-                    n.children
-                      .slice(0, -1)
-                      .reduce((a, x) => a + Number((Math.max(0, x.probability) / sum).toFixed(4)), 0)
-                  ).toFixed(4)
-                )
-              : Number((Math.max(0, ch.probability) / sum).toFixed(4))
-            : Number((1 / n.children.length).toFixed(4)),
-      })),
-    }));
+    onUpdate(node.id, (n) => {
+      const len = n.children.length;
+      const even = Number((1 / len).toFixed(4));
+      return {
+        ...n,
+        children: n.children.map((ch, idx) => ({
+          ...ch,
+          probability:
+            sum > 0
+              ? idx === len - 1
+                ? Number(
+                    Math.max(
+                      0,
+                      1 -
+                        n.children
+                          .slice(0, -1)
+                          .reduce(
+                            (a, x) => a + Number((Math.max(0, x.probability) / sum).toFixed(4)),
+                            0
+                          )
+                    ).toFixed(4)
+                  )
+                : Number((Math.max(0, ch.probability) / sum).toFixed(4))
+              : idx === len - 1
+              ? Number(Math.max(0, 1 - even * (len - 1)).toFixed(4))
+              : even,
+        })),
+      };
+    });
   };
 
   return (
@@ -556,7 +585,7 @@ const TreeEditorRow: React.FC<TreeEditorRowProps> = ({
               <div className="flex items-center gap-2 text-[11px] font-mono-num">
                 <span
                   className={
-                    Number.isFinite(probSum) && Math.abs(probSum - 1) <= 0.001
+                    Number.isFinite(probSum) && Math.abs(probSum - 1) <= 1e-6
                       ? 'text-[#137333] font-semibold'
                       : 'text-[#C5221F] font-bold'
                   }
@@ -564,7 +593,7 @@ const TreeEditorRow: React.FC<TreeEditorRowProps> = ({
                   {isAr ? 'مجموع الاحتمالات:' : 'Prob Sum:'}{' '}
                   {Number.isFinite(probSum) ? `${(probSum * 100).toFixed(1)}%` : '—'}
                 </span>
-                {(!Number.isFinite(probSum) || Math.abs(probSum - 1) > 0.001) && (
+                {(!Number.isFinite(probSum) || Math.abs(probSum - 1) > 1e-6) && (
                   <button
                     type="button"
                     onClick={normalizeChildProbs}
@@ -620,6 +649,10 @@ export const DecisionTreeEvpiView: React.FC = () => {
   >({});
   const [treePerturbBranches, setTreePerturbBranches] = useState<Record<string, number>>({});
   const [diagramView, setDiagramView] = useState<'d3' | 'outline'>('d3');
+  const [riskAverseEnabled, setRiskAverseEnabled] = useState(false);
+  const [riskToleranceR, setRiskToleranceR] = useState(300000);
+  const [currency, setCurrency] = useState<string>(() => (isAr ? 'SAR' : 'USD'));
+  const [studyCost, setStudyCost] = useState<number>(0);
 
   // LocalStorage saved scenarios + JSON import feedback
   const [scenarioName, setScenarioName] = useState('');
@@ -655,6 +688,28 @@ export const DecisionTreeEvpiView: React.FC = () => {
   );
 
   const analysis = useMemo(() => evaluateDecisionTree(activeTree), [activeTree]);
+
+  const riskUtilitySummary = useMemo(
+    () => computeAlternativeRiskAndUtilityMetrics(analysis, riskToleranceR),
+    [analysis, riskToleranceR]
+  );
+
+  const activeRecommendedLabel =
+    riskAverseEnabled && riskUtilitySummary.bestEutAltLabel
+      ? riskUtilitySummary.bestEutAltLabel
+      : analysis.bestRootDecisionLabel;
+
+  const activeOptimalRootChildId = riskAverseEnabled
+    ? riskUtilitySummary.bestEutAltId
+    : analysis.evaluatedRoot?.optimalChildId ?? null;
+
+  const topTwoAltIndices = useMemo<[number, number]>(() => {
+    if (riskUtilitySummary.alternatives.length < 2) return [0, 1];
+    const ranked = riskUtilitySummary.alternatives
+      .map((alt, idx) => ({ idx, emv: alt.emv }))
+      .sort((a, b) => b.emv - a.emv);
+    return [ranked[0].idx, ranked[1].idx];
+  }, [riskUtilitySummary.alternatives]);
 
   const hasActivePerturbations = useMemo(() => {
     if (builderMode === 'matrix') {
@@ -871,40 +926,145 @@ export const DecisionTreeEvpiView: React.FC = () => {
     [matrix.states]
   );
 
-  const decisionChkReport = useMemo(() => {
+  const decisionChkMiddleware = useMemo(() => {
+    const langCode: 'ar' | 'en' = isAr ? 'ar' : 'en';
+
     if (builderMode === 'matrix') {
-      return buildChkSuite([
-        evaluateChk01ProbabilitySum(
-          matrix.states.map((st) => st.probability),
-          isAr ? 'عملة موحدة' : 'Unified Currency'
-        ),
-        evaluateChk05NonNegativity(
-          matrix.alternatives.map((alt, i) => ({
-            labelAr: `التكلفة الأولية (${alt.name || i + 1})`,
-            labelEn: `Upfront Cost (${alt.name || i + 1})`,
-            value: alt.upfrontCost,
-          }))
-        ),
-      ]);
+      return runDecisionTreeChkMiddleware(
+        {
+          probabilities: matrix.states.map((st) => st.probability),
+          stateLabels: matrix.states.map((st) => st.name),
+          nodeLabel: matrix.decisionLabel,
+          alternativesCount: matrix.alternatives.length,
+          statesCount: matrix.states.length,
+          payoffs: matrix.payoffs,
+          allowAsymmetricRows: false,
+          currencies: [currency],
+          studyCost,
+          upfrontCosts: matrix.alternatives.map((a) => a.upfrontCost),
+          calculationsReady: analysis.valid,
+          emvStar: analysis.emvStar,
+          eppi: analysis.eppi,
+          evpi: analysis.evpi,
+        },
+        { stopOnFirstCritical: false, lang: langCode }
+      );
     }
+
     const offendingNode = treeChanceNodes.find((cn) => {
-      const s = cn.branches.reduce((acc, b) => acc + (Number.isFinite(b.probability) ? b.probability : Number.NaN), 0);
-      return !Number.isFinite(s) || Math.abs(s - 1) > 0.001;
+      const hasInvalidRange = cn.branches.some(
+        (b) =>
+          !Number.isFinite(b.probability) ||
+          b.probability < 0 ||
+          b.probability > 1
+      );
+      if (hasInvalidRange) return true;
+      const sum = cn.branches.reduce(
+        (acc, b) =>
+          acc.plus(
+            Number.isFinite(b.probability) ? new Decimal(b.probability) : new Decimal(0)
+          ),
+        new Decimal(0)
+      );
+      return sum.minus(1).abs().gt(0.001);
     });
     const targetNode = offendingNode ?? treeChanceNodes[0];
-    const probs = targetNode ? targetNode.branches.map((b) => b.probability) : [1];
-    return buildChkSuite([
-      evaluateChk01ProbabilitySum(probs, isAr ? 'عملة موحدة' : 'Unified Currency'),
-      evaluateChk05NonNegativity([
-        {
-          labelAr: 'عقد النهاية (Terminal Nodes)',
-          labelEn: 'Terminal Nodes Count',
-          value: analysis.terminalCount,
-          strictlyPositive: true,
-        },
-      ]),
-    ]);
-  }, [builderMode, matrix.states, matrix.alternatives, treeChanceNodes, analysis.terminalCount, isAr]);
+
+    const collectBranchNumericValues = (n: DecisionTreeNode): number[] => {
+      const vals: number[] = [n.branchCashFlow];
+      if (n.type === 'terminal' || n.children.length === 0) {
+        vals.push(n.payoff);
+      } else {
+        for (const child of n.children) {
+          vals.push(...collectBranchNumericValues(child));
+        }
+      }
+      return vals;
+    };
+
+    const treePayoffRows = customTree.children.map((child) =>
+      collectBranchNumericValues(child)
+    );
+
+    return runDecisionTreeChkMiddleware(
+      {
+        probabilities: targetNode
+          ? targetNode.branches.map((b) => b.probability)
+          : [1],
+        stateLabels: targetNode
+          ? targetNode.branches.map((b) => b.label)
+          : undefined,
+        nodeLabel: targetNode?.label,
+        alternativesCount: customTree.children.length,
+        statesCount: targetNode ? targetNode.branches.length : 2,
+        payoffs: treePayoffRows,
+        allowAsymmetricRows: true,
+        currencies: [currency],
+        studyCost,
+        upfrontCosts: [],
+        calculationsReady: analysis.valid,
+        emvStar: analysis.emvStar,
+        eppi: analysis.eppi,
+        evpi: analysis.evpi,
+      },
+      { stopOnFirstCritical: false, lang: langCode }
+    );
+  }, [
+    isAr,
+    builderMode,
+    matrix.decisionLabel,
+    matrix.states,
+    matrix.alternatives,
+    matrix.payoffs,
+    treeChanceNodes,
+    customTree,
+    currency,
+    studyCost,
+    analysis.valid,
+    analysis.emvStar,
+    analysis.eppi,
+    analysis.evpi,
+  ]);
+
+  const decisionChkReport = useMemo(
+    () => toChkSuiteReport(decisionChkMiddleware),
+    [decisionChkMiddleware]
+  );
+
+  const netEmv = useMemo(() => {
+    if (!analysis.valid || !Number.isFinite(studyCost) || studyCost < 0) {
+      return Number.NaN;
+    }
+    return calculateNetEMV(analysis.emvStar, studyCost);
+  }, [analysis.valid, analysis.emvStar, studyCost]);
+
+  const engineRecommendationText = useMemo(() => {
+    if (!analysis.valid) return '';
+    return generateRecommendation({
+      optimalName: analysis.bestRootDecisionLabel,
+      emvStar: analysis.emvStar,
+      eppi: analysis.eppi,
+      evpi: analysis.evpi,
+      studyCost: Number.isFinite(studyCost) && studyCost >= 0 ? studyCost : 0,
+      netEmv: Number.isFinite(netEmv) ? netEmv : analysis.emvStar,
+      currency,
+      lang: isAr ? 'ar' : 'en',
+    });
+  }, [
+    analysis.valid,
+    analysis.bestRootDecisionLabel,
+    analysis.emvStar,
+    analysis.eppi,
+    analysis.evpi,
+    studyCost,
+    netEmv,
+    currency,
+    isAr,
+  ]);
+  void engineRecommendationText;
+
+  // Keep i18n key map referenced for external i18next resource wiring
+  void DECISION_TREE_CHK_I18N_KEYS;
 
   const updateUserMatrix = (updater: (prev: PayoffMatrixInput) => PayoffMatrixInput) => {
     setActivePreset('custom');
@@ -913,25 +1073,35 @@ export const DecisionTreeEvpiView: React.FC = () => {
 
   const normalizeMatrixProbs = () => {
     const sum = matrix.states.reduce((s, st) => s + Math.max(0, st.probability), 0);
-    updateUserMatrix((prev) => ({
-      ...prev,
-      states: prev.states.map((st, idx) => ({
-        ...st,
-        probability:
-          sum > 0
-            ? idx === prev.states.length - 1
-              ? Number(
-                  (
-                    1 -
-                    prev.states
-                      .slice(0, -1)
-                      .reduce((a, x) => a + Number((Math.max(0, x.probability) / sum).toFixed(4)), 0)
-                  ).toFixed(4)
-                )
-              : Number((Math.max(0, st.probability) / sum).toFixed(4))
-            : Number((1 / prev.states.length).toFixed(4)),
-      })),
-    }));
+    updateUserMatrix((prev) => {
+      const len = prev.states.length;
+      const even = Number((1 / len).toFixed(4));
+      return {
+        ...prev,
+        states: prev.states.map((st, idx) => ({
+          ...st,
+          probability:
+            sum > 0
+              ? idx === len - 1
+                ? Number(
+                    Math.max(
+                      0,
+                      1 -
+                        prev.states
+                          .slice(0, -1)
+                          .reduce(
+                            (a, x) => a + Number((Math.max(0, x.probability) / sum).toFixed(4)),
+                            0
+                          )
+                    ).toFixed(4)
+                  )
+                : Number((Math.max(0, st.probability) / sum).toFixed(4))
+              : idx === len - 1
+              ? Number(Math.max(0, 1 - even * (len - 1)).toFixed(4))
+              : even,
+        })),
+      };
+    });
   };
 
   const addAlternative = () => {
@@ -1148,6 +1318,7 @@ export const DecisionTreeEvpiView: React.FC = () => {
   };
 
   const handleExportCsv = () => {
+    if (!analysis.valid || !decisionChkMiddleware.criticalPassed) return;
     const lines: string[] = [];
     lines.push(
       [
@@ -1155,10 +1326,13 @@ export const DecisionTreeEvpiView: React.FC = () => {
         csvCell(isAr ? 'القيمة / النتيجة' : 'Value / Output'),
       ].join(',')
     );
+    lines.push([csvCell(isAr ? 'وحدة العملة' : 'Currency Unit'), csvCell(currency)].join(','));
     lines.push([csvCell(isAr ? 'القرار الأمثل' : 'Optimal Decision'), csvCell(analysis.bestRootDecisionLabel)].join(','));
-    lines.push([csvCell('EMV*'), csvCell(analysis.emvStar)].join(','));
-    lines.push([csvCell('EPPI'), csvCell(analysis.eppi)].join(','));
-    lines.push([csvCell('EVPI'), csvCell(analysis.evpi)].join(','));
+    lines.push([csvCell(`EMV* (${currency})`), csvCell(analysis.emvStar)].join(','));
+    lines.push([csvCell(`C_study (${currency})`), csvCell(studyCost)].join(','));
+    lines.push([csvCell(`Net EMV = EMV* - C_study (${currency})`), csvCell(Number.isFinite(netEmv) ? netEmv : analysis.emvStar)].join(','));
+    lines.push([csvCell(`EPPI (${currency})`), csvCell(analysis.eppi)].join(','));
+    lines.push([csvCell(`EVPI (${currency})`), csvCell(analysis.evpi)].join(','));
     lines.push([csvCell('EVPI / EMV* (%)'), csvCell(`${analysis.evpiRatioPercent}%`)].join(','));
     lines.push('');
 
@@ -1343,6 +1517,7 @@ export const DecisionTreeEvpiView: React.FC = () => {
   };
 
   const handleDownload = async () => {
+    if (!analysis.valid || !decisionChkMiddleware.criticalPassed) return;
     setDownloading(true);
     try {
       await downloadDecisionTreeWorkbook({
@@ -1353,9 +1528,43 @@ export const DecisionTreeEvpiView: React.FC = () => {
         analysis,
         sensitivityPoints: chartSensitivityPoints,
         sensitivityTargetLabel: tableSensitivity.targetLabel,
+        currency,
       });
     } finally {
       setDownloading(false);
+    }
+  };
+
+  const handleExportSheetJs = () => {
+    if (builderMode === 'matrix' && (matrix.states.length === 0 || matrix.alternatives.length === 0)) {
+      return;
+    }
+    try {
+      downloadAuditedDecisionTreeSheetJs({
+        lang,
+        builderMode,
+        matrix,
+        tree: activeTree,
+        analysis,
+        chkMiddleware: decisionChkMiddleware,
+        alternativeRiskMetrics: riskUtilitySummary.alternatives,
+        sensitivityPoints: chartSensitivityPoints,
+        studyCost,
+        currency,
+      });
+      setIoNotice({
+        type: 'ok',
+        text: isAr
+          ? `تم تصدير مصنف SheetJS المدقق بنجاح (${decisionChkMiddleware.passedCount}/${decisionChkMiddleware.totalCount} قواعد CHK).`
+          : `Audited SheetJS workbook exported (${decisionChkMiddleware.passedCount}/${decisionChkMiddleware.totalCount} CHK rules verified).`,
+      });
+    } catch {
+      setIoNotice({
+        type: 'err',
+        text: isAr
+          ? 'تعذر إنشاء مصنف Excel المدقق (SheetJS).'
+          : 'Failed to generate audited SheetJS Excel workbook.',
+      });
     }
   };
 
@@ -1429,11 +1638,17 @@ export const DecisionTreeEvpiView: React.FC = () => {
           <AuditReportExportButton
             toolName={
               isAr
-                ? 'شجرة القرارات وحاسبة قيمة المعلومات التامة (Decision Tree & EVPI)'
-                : 'Decision Tree & EVPI Analyzer'
+                ? 'نظام دعم القرار الهندسي: شجرة القرارات وقيمة المعلومات التامة (EVPI)'
+                : 'Engineering Decision Support: Decision Tree & EVPI Analyzer'
             }
             fileName="MuhkamWare-DecisionTree-EVPI-Audit"
-            isValid={analysis.valid}
+            isValid={analysis.valid && decisionChkMiddleware.criticalPassed}
+            getDiagramPngDataUrl={() => captureSvgElementToPngDataUrl('#muhkamware-dtree-svg')}
+            diagramCaption={
+              isAr
+                ? 'شجرة القرارات المرسومة (المسار الأمثل بالأخضر الداكن، الفروع المستبعدة مشطوبة)'
+                : 'Rendered Decision Tree Diagram (Optimal Path in Dark Green, Pruned Branches Struck)'
+            }
             mandatoryValues={
               builderMode === 'matrix'
                 ? [
@@ -1497,23 +1712,29 @@ export const DecisionTreeEvpiView: React.FC = () => {
               },
               {
                 name: isAr
-                  ? 'العائد المتوقع مع المعلومات التامة (EPPI)'
-                  : 'Expected Payoff with Perfect Information (EPPI)',
-                formula: 'EPPI = Σ [ P(S_j) × Max_i(Payoff(A_i, S_j)) ]',
+                  ? 'التباين والانحراف ومعامل الاختلاف (σ², σ, CV)'
+                  : 'Statistical Risk Metrics (σ², σ, CV%)',
+                formula: 'σ² = Σ[P_i(X_i − EMV)²] | σ = √σ² | CV = (σ / |EMV|) × 100%',
               },
               {
                 name: isAr
-                  ? 'قيمة المعلومات التامة المتوقعة (EVPI)'
-                  : 'Expected Value of Perfect Information (EVPI)',
-                formula: 'EVPI = EPPI - Max(EMV)',
+                  ? 'العائد المتوقع مع المعلومات التامة (EPPI & EVPI)'
+                  : 'Perfect Information Valuation (EPPI & EVPI)',
+                formula: 'EPPI = Σ [ P(S_j) × Max_i(Payoff(A_i, S_j)) ] | EVPI = EPPI − EMV*',
+              },
+              {
+                name: isAr
+                  ? 'نموذج المنفعة المتوقعة (EUT Exponential Utility)'
+                  : 'Exponential Risk-Averse Utility (EUT)',
+                formula: 'U(x) = 1 − e^(−x / R) | CE = −R · ln(E[e^(−x / R)])',
               },
             ]}
             results={
               analysis.valid
                 ? [
                     {
-                      label: isAr ? 'القرار الأمثل' : 'Optimal Decision',
-                      value: analysis.bestRootDecisionLabel,
+                      label: isAr ? 'التوصية الهندسية' : 'Engineering Recommendation',
+                      value: activeRecommendedLabel,
                     },
                     {
                       label: isAr ? 'أعلى قيمة متوقعة (EMV*)' : 'Optimal EMV*',
@@ -1521,6 +1742,22 @@ export const DecisionTreeEvpiView: React.FC = () => {
                         maximumFractionDigits: 2,
                       }),
                     },
+                    {
+                      label: isAr ? 'تكلفة الدراسة (C_study)' : 'Study Cost (C_study)',
+                      value: `${studyCost.toLocaleString('en-US', {
+                        maximumFractionDigits: 2,
+                      })} ${currency}`,
+                    },
+                    {
+                      label: isAr ? 'صافي القيمة المتوقعة (Net EMV)' : 'Net EMV (EMV* - C_study)',
+                      value: `${(Number.isFinite(netEmv) ? netEmv : analysis.emvStar).toLocaleString('en-US', {
+                        maximumFractionDigits: 2,
+                      })} ${currency}`,
+                    },
+                    ...riskUtilitySummary.alternatives.map((alt) => ({
+                      label: `${alt.label} (EMV / σ / CV%)`,
+                      value: `${alt.emv.toLocaleString('en-US', { maximumFractionDigits: 0 })} | σ=${alt.stdDev.toLocaleString('en-US', { maximumFractionDigits: 0 })} | CV=${alt.cvPercent.toFixed(1)}%${alt.highRiskCvOver30 ? ' [!]' : ''}`,
+                    })),
                     {
                       label: isAr
                         ? 'العائد مع المعلومات التامة (EPPI)'
@@ -1537,6 +1774,16 @@ export const DecisionTreeEvpiView: React.FC = () => {
                         maximumFractionDigits: 2,
                       })} (${analysis.evpiRatioPercent.toFixed(1)}%)`,
                     },
+                    ...(riskAverseEnabled
+                      ? [
+                          {
+                            label: isAr
+                              ? `المكافئ المؤكد الأمثل (CE, R=${riskToleranceR.toLocaleString('en-US')})`
+                              : `Optimal Certainty Equivalent (CE, R=${riskToleranceR.toLocaleString('en-US')})`,
+                            value: `${riskUtilitySummary.bestCertaintyEquivalent.toLocaleString('en-US', { maximumFractionDigits: 0 })} | E(U)=${riskUtilitySummary.bestExpectedUtility.toFixed(4)}`,
+                          },
+                        ]
+                      : []),
                   ]
                 : [
                     {
@@ -1548,11 +1795,11 @@ export const DecisionTreeEvpiView: React.FC = () => {
             interpretation={
               analysis.valid
                 ? isAr
-                  ? `بافتراض حياد متخذ القرار تجاه المخاطرة (Risk-Neutral)، يُنصح باعتماد البديل "${analysis.bestRootDecisionLabel}" بعائد متوقع EMV* = ${analysis.emvStar.toLocaleString('en-US', { maximumFractionDigits: 2 })}. تمثل قيمة EVPI = ${analysis.evpi.toLocaleString('en-US', { maximumFractionDigits: 2 })} السقف الأقصى الاقتصادي للاستثمار في دراسات السوق أو التنبؤ الدقيق.`
-                  : `Assuming a Risk-Neutral decision maker, "${analysis.bestRootDecisionLabel}" maximizes expected value at EMV* = ${analysis.emvStar.toLocaleString('en-US', { maximumFractionDigits: 2 })}. EVPI = ${analysis.evpi.toLocaleString('en-US', { maximumFractionDigits: 2 })} sets the upper budget limit for perfect forecasting.`
+                  ? `التوصية الهندسية: اختر «${activeRecommendedLabel}». ${riskAverseEnabled ? `بتفعيل نفور المخاطرة (R=${riskToleranceR.toLocaleString('en-US')})، يحقق هذا البديل أعلى مكافئ مؤكد CE = ${riskUtilitySummary.bestCertaintyEquivalent.toLocaleString('en-US', { maximumFractionDigits: 0 })} ومنفعة متوقعة E(U) = ${riskUtilitySummary.bestExpectedUtility.toFixed(4)}. ` : ''}بافتراض الحياد للمخاطر تبلغ EMV* = ${analysis.emvStar.toLocaleString('en-US', { maximumFractionDigits: 2 })}. قيمة EVPI = ${analysis.evpi.toLocaleString('en-US', { maximumFractionDigits: 2 })} تمثل الحد الأقصى الذي ينبغي أن تدفعه مقابل دراسة جدوى دقيقة تزيل عدم اليقين تماماً.`
+                  : `Engineering Recommendation: Choose "${activeRecommendedLabel}". ${riskAverseEnabled ? `Under Risk Aversion (R=${riskToleranceR.toLocaleString('en-US')}), this maximizes Certainty Equivalent CE = ${riskUtilitySummary.bestCertaintyEquivalent.toLocaleString('en-US', { maximumFractionDigits: 0 })} and Expected Utility E(U) = ${riskUtilitySummary.bestExpectedUtility.toFixed(4)}. ` : ''}Baseline EMV* = ${analysis.emvStar.toLocaleString('en-US', { maximumFractionDigits: 2 })}, and EVPI = ${analysis.evpi.toLocaleString('en-US', { maximumFractionDigits: 2 })} is the maximum feasible budget for a perfect feasibility study.`
                 : isAr
-                ? 'النموذج غير مكتمل: يرجى التحقق من أن مجموع الاحتمالات في كل عقدة فرصة يساوي 1.00 وأن جميع القيم رقمية صحيحة.'
-                : 'Model invalid: verify that probabilities in each chance node sum to 1.00 and all values are valid numbers.'
+                ? 'خطأ هندسي (CHK-01): مجموع الاحتمالات لسيناريوهات أي بديل يجب أن يساوي 1.00 (100%) تماماً.'
+                : 'Engineering Error (CHK-01): Probability sums must equal exactly 1.00 (100%).'
             }
           />
           <a
@@ -1566,7 +1813,7 @@ export const DecisionTreeEvpiView: React.FC = () => {
           <button
             type="button"
             onClick={handleDownload}
-            disabled={downloading || !analysis.valid}
+            disabled={downloading || !analysis.valid || !decisionChkMiddleware.criticalPassed}
             className="inline-flex items-center gap-2.5 px-5 py-3 text-sm font-semibold text-white bg-[#122D4A] hover:bg-[#0D2136] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
           >
             <Download className="w-4 h-4" />
@@ -1629,8 +1876,25 @@ export const DecisionTreeEvpiView: React.FC = () => {
       {/* TAB 1: Interactive Decision Tree & EVPI Workspace */}
       {activeTab === 'workspace' && (
         <div className="space-y-10 pt-8">
-          {/* Mode Switch + Presets */}
+          {/* SECTION 1: INPUTS (Clean White Surface) */}
           <section className="bg-white border border-[#E3E0D8] p-6 sm:p-8 space-y-6">
+            <div className="pb-4 border-b border-[#EFECE4] flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-[11px] font-semibold text-[#0B5394]">
+                  {isAr ? 'المرحلة 1 · منطقة إدخال البيانات' : 'Stage 1 · Input Zone'}
+                </p>
+                <h2 className="text-lg font-bold text-[#122D4A]">
+                  {isAr
+                    ? '1. قسم المدخلات وبناء النموذج (Inputs)'
+                    : '1. Model Inputs & Alternative Scenarios (Inputs)'}
+                </h2>
+              </div>
+              <span className="text-xs text-[#5A6B7C]">
+                {isAr
+                  ? 'خلفية بيضاء مخصصة لتحرير البدائل والاحتمالات والعوائد قبل التشغيل الهندسي.'
+                  : 'Dedicated white workspace for configuring alternatives, probabilities, and payoffs.'}
+              </span>
+            </div>
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-[#EFECE4]">
               <div className="flex flex-wrap items-center gap-2">
                 <button
@@ -1738,8 +2002,29 @@ export const DecisionTreeEvpiView: React.FC = () => {
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
+                    onClick={handleExportSheetJs}
+                    disabled={
+                      builderMode === 'matrix' &&
+                      (matrix.states.length === 0 || matrix.alternatives.length === 0)
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-[#122D4A] text-white hover:bg-[#0D2136] disabled:opacity-40"
+                    title={
+                      isAr
+                        ? 'تصدير مصنف Excel مدقق يتضمن مصفوفة العوائد وورقة CHK-01..07 عبر SheetJS'
+                        : 'Export audited SheetJS workbook with Payoff Matrix & CHK-01..07 Audit'
+                    }
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-[#CEEAD6]" />
+                    <span>
+                      {isAr
+                        ? 'تصدير Excel مدقق (SheetJS)'
+                        : 'Audited .xlsx (SheetJS)'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={handleExportCsv}
-                    disabled={!analysis.valid}
+                    disabled={!analysis.valid || !decisionChkMiddleware.criticalPassed}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-white border border-[#E3E0D8] hover:border-[#122D4A] text-[#122D4A] disabled:opacity-40"
                   >
                     <FileSpreadsheet className="w-3.5 h-3.5 text-[#137333]" />
@@ -1819,56 +2104,92 @@ export const DecisionTreeEvpiView: React.FC = () => {
             {builderMode === 'matrix' ? (
               <div className="space-y-5">
                 <div className="flex flex-wrap items-end justify-between gap-4">
-                  <div className="w-full sm:w-80">
-                    <label className="block text-xs font-semibold text-[#122D4A] mb-1">
-                      {isAr ? 'عنوان عقدة القرار الرئيسية' : 'Root Decision Node Label'}
-                    </label>
-                    <input
-                      type="text"
-                      value={matrix.decisionLabel}
-                      onChange={(e) =>
-                        updateUserMatrix((p) => ({ ...p, decisionLabel: e.target.value }))
-                      }
-                      className="w-full px-3 py-1.5 text-sm font-semibold text-[#122D4A] bg-[#FAF9F6] border border-[#E3E0D8] focus:border-[#122D4A] focus:outline-none"
-                    />
+                  <div className="flex flex-wrap items-end gap-3">
+                    <div className="w-full sm:w-72">
+                      <label className="block text-xs font-semibold text-[#122D4A] mb-1">
+                        {isAr ? 'عنوان عقدة القرار الرئيسية' : 'Root Decision Node Label'}
+                      </label>
+                      <input
+                        type="text"
+                        value={matrix.decisionLabel}
+                        onChange={(e) =>
+                          updateUserMatrix((p) => ({ ...p, decisionLabel: e.target.value }))
+                        }
+                        className="w-full px-3 py-1.5 text-sm font-semibold text-[#122D4A] bg-[#FAF9F6] border border-[#E3E0D8] focus:border-[#122D4A] focus:outline-none"
+                      />
+                    </div>
+                    <div className="w-36">
+                      <label className="block text-xs font-semibold text-[#122D4A] mb-1">
+                        {isAr ? 'العملة الموحدة (وحدة)' : 'Currency Unit'}
+                      </label>
+                      <select
+                        value={currency}
+                        onChange={(e) => setCurrency(e.target.value)}
+                        className="w-full px-2.5 py-1.5 text-sm font-bold font-mono-num text-[#122D4A] bg-[#FAF9F6] border border-[#E3E0D8] focus:border-[#122D4A] focus:outline-none"
+                      >
+                        {['SAR', 'USD', 'EUR', 'AED', 'EGP', 'KWD'].map((code) => (
+                          <option key={code} value={code}>
+                            {code}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="w-44">
+                      <label className="block text-xs font-semibold text-[#122D4A] mb-1">
+                        {isAr ? `تكلفة الدراسة C_study (${currency})` : `Study Cost C_study (${currency})`}
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        step="any"
+                        value={Number.isFinite(studyCost) ? studyCost : ''}
+                        onChange={(e) =>
+                          setStudyCost(e.target.value === '' ? 0 : Number(e.target.value))
+                        }
+                        className={`w-full px-2.5 py-1.5 text-sm font-bold font-mono-num border focus:outline-none ${
+                          !Number.isFinite(studyCost) || studyCost < 0
+                            ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                            : 'text-[#122D4A] bg-[#FAF9F6] border-[#E3E0D8] focus:border-[#122D4A]'
+                        }`}
+                      />
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => {
+                        const firstFailed = decisionChkMiddleware.allFailures[0];
+                        const allGood =
+                          analysis.valid && decisionChkMiddleware.criticalPassed;
                         setIoNotice({
-                          type: analysis.valid ? 'ok' : 'err',
-                          text: analysis.valid
+                          type: allGood ? 'ok' : 'err',
+                          text: allGood
                             ? isAr
-                              ? `تم التحقق بنجاح: مجموع الاحتمالات ${(matrixProbSum * 100).toFixed(2)}% (1.00 ± 0.001) وجميع العوائد أرقام صحيحة.`
-                              : `Validated: probability sum = ${matrixProbSum.toFixed(3)} (1.00 ± 0.001) and all payoffs are valid.`
-                            : analysis.errorCode === 'INVALID_NUMBER'
+                              ? `تم التحقق بنجاح (${decisionChkMiddleware.passedCount}/${decisionChkMiddleware.totalCount}): مجموع الاحتمالات ${(matrixProbSum * 100).toFixed(2)}% (1.000 ± 0.001) وجميع الفحوصات الحرجة مجتازة.`
+                              : `Validated (${decisionChkMiddleware.passedCount}/${decisionChkMiddleware.totalCount}): probability sum = ${matrixProbSum.toFixed(4)} (1.000 ± 0.001) and all critical checks passed.`
+                            : firstFailed
                             ? isAr
-                              ? 'يرجى ملء جميع الحقول المطلوبة بقيم رقمية صحيحة'
-                              : 'Please fill in all required fields with valid numeric values.'
-                            : analysis.errorCode === 'NEGATIVE_PROBABILITY'
-                            ? isAr
-                              ? 'تنبيه: البيانات المدخلة غير متسقة رياضياً — يجب أن تقع الاحتمالات ضمن [0%, 100%].'
-                              : 'Math Validation Alert: Probabilities must be within [0%, 100%].'
+                              ? `${firstFailed.message} — ${firstFailed.action}`
+                              : `${firstFailed.messageEn} — ${firstFailed.actionEn}`
                             : isAr
-                            ? `تنبيه: البيانات المدخلة غير متسقة رياضياً — مجموع الاحتمالات (${Number.isFinite(matrixProbSum) ? matrixProbSum.toFixed(4) : '—'}) لا يساوي 1.00 (± 0.001).`
-                            : `Math Validation Alert: probability sum ${Number.isFinite(matrixProbSum) ? matrixProbSum.toFixed(4) : '—'} does not equal 1.00 (± 0.001).`,
+                            ? 'يرجى ملء جميع الحقول المطلوبة بقيم رقمية صحيحة.'
+                            : 'Please fill in all required fields with valid numeric values.',
                         });
                       }}
                       className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold border transition-colors whitespace-nowrap shrink-0 ${
-                        analysis.valid
+                        analysis.valid && decisionChkMiddleware.criticalPassed
                           ? 'bg-[#E6F4EA] border-[#137333] text-[#137333] hover:bg-[#D7EEDF]'
                           : 'bg-[#FCE8E6] border-[#C5221F] text-[#C5221F] hover:bg-[#FAD2CF]'
                       }`}
                     >
-                      {analysis.valid ? (
+                      {analysis.valid && decisionChkMiddleware.criticalPassed ? (
                         <Check className="w-3.5 h-3.5" />
                       ) : (
                         <AlertTriangle className="w-3.5 h-3.5" />
                       )}
                       <span>
-                        {isAr ? 'تحقق من صحة البيانات' : 'Validate Inputs'}
+                        {isAr ? 'تحقق من صحة البيانات (CHK)' : 'Validate Inputs (CHK)'}
                       </span>
                     </button>
                     <button
@@ -1957,7 +2278,7 @@ export const DecisionTreeEvpiView: React.FC = () => {
                             !Number.isFinite(st.probability) ||
                             st.probability < 0 ||
                             st.probability > 1 ||
-                            Math.abs(matrixProbSum - 1) > 0.001;
+                            Math.abs(matrixProbSum - 1) > 1e-6;
                           return (
                             <td key={sIdx} className="p-1.5">
                               <input
@@ -1992,16 +2313,16 @@ export const DecisionTreeEvpiView: React.FC = () => {
                         <td className="py-2.5 px-3 text-center font-mono-num text-xs font-bold">
                           <span
                             className={
-                              Number.isFinite(matrixProbSum) && Math.abs(matrixProbSum - 1) <= 0.001
+                              Number.isFinite(matrixProbSum) && Math.abs(matrixProbSum - 1) <= 1e-6
                                 ? 'text-[#137333]'
                                 : 'text-[#C5221F]'
                             }
                           >
                             {Number.isFinite(matrixProbSum)
-                              ? `${(matrixProbSum * 100).toFixed(1)}%`
+                              ? `${(matrixProbSum * 100).toFixed(2)}%`
                               : '—'}
                           </span>
-                          {(!Number.isFinite(matrixProbSum) || Math.abs(matrixProbSum - 1) > 0.001) && (
+                          {(!Number.isFinite(matrixProbSum) || Math.abs(matrixProbSum - 1) > 1e-6) && (
                             <button
                               type="button"
                               onClick={normalizeMatrixProbs}
@@ -2119,7 +2440,7 @@ export const DecisionTreeEvpiView: React.FC = () => {
             ) : (
               /* MODE 2: Custom Recursive Tree Builder */
               <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#5A6B7C]">
+                <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[#5A6B7C]">
                   <div className="flex flex-wrap items-center gap-4">
                     <span className="inline-flex items-center gap-1.5">
                       <NodeSymbol type="decision" />
@@ -2133,6 +2454,39 @@ export const DecisionTreeEvpiView: React.FC = () => {
                       <NodeSymbol type="terminal" />
                       <span>{isAr ? 'عقدة نهاية (العائد النهائي)' : 'Terminal Node (Payoff)'}</span>
                     </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <label className="inline-flex items-center gap-1.5 font-semibold text-[#122D4A]">
+                      <span>{isAr ? 'العملة:' : 'Currency:'}</span>
+                      <select
+                        value={currency}
+                        onChange={(e) => setCurrency(e.target.value)}
+                        className="px-2 py-1 text-xs font-bold font-mono-num text-[#122D4A] bg-[#FAF9F6] border border-[#E3E0D8] focus:border-[#122D4A] focus:outline-none"
+                      >
+                        {['SAR', 'USD', 'EUR', 'AED', 'EGP', 'KWD'].map((code) => (
+                          <option key={code} value={code}>
+                            {code}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 font-semibold text-[#122D4A]">
+                      <span>{isAr ? `C_study (${currency}):` : `C_study (${currency}):`}</span>
+                      <input
+                        type="number"
+                        min={0}
+                        step="any"
+                        value={Number.isFinite(studyCost) ? studyCost : ''}
+                        onChange={(e) =>
+                          setStudyCost(e.target.value === '' ? 0 : Number(e.target.value))
+                        }
+                        className={`w-28 px-2 py-1 text-xs font-bold font-mono-num border focus:outline-none ${
+                          !Number.isFinite(studyCost) || studyCost < 0
+                            ? 'text-[#C5221F] bg-[#FCE8E6] border-[#C5221F]'
+                            : 'text-[#122D4A] bg-[#FAF9F6] border-[#E3E0D8] focus:border-[#122D4A]'
+                        }`}
+                      />
+                    </label>
                   </div>
                 </div>
 
@@ -2149,297 +2503,701 @@ export const DecisionTreeEvpiView: React.FC = () => {
             )}
           </section>
 
-          {/* Documented Self-Check Sheet (CHK Sheet) */}
-          <ChkSheetPanel report={decisionChkReport} compact />
-
-          {/* Live D3 Graphical Decision Tree + Executive Decision Brief */}
-          {analysis.evaluatedRoot && (
-            <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              <div className="lg:col-span-9 bg-white border border-[#E3E0D8] p-6 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h2 className="text-lg font-bold text-[#122D4A]">
-                      {isAr
-                        ? 'المخطط الرسومي لشجرة القرارات (D3)'
-                        : 'Graphical Decision Tree Visualization (D3)'}
-                    </h2>
-                    <p className="text-xs text-[#5A6B7C] mt-0.5">
-                      {isAr
-                        ? 'يتحدث المخطط تلقائياً مع كل إضافة أو تعديل للعقد والاحتمالات. انقر على أي عقدة لفحص تفاصيلها أو صدّرها كصورة.'
-                        : 'Updates live as you add or edit nodes. Click any node to inspect its rollback EMV, or export PNG/SVG.'}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setDiagramView('d3')}
-                      className={`px-3 py-1.5 text-xs font-semibold border transition-colors ${
-                        diagramView === 'd3'
-                          ? 'bg-[#122D4A] text-white border-[#122D4A]'
-                          : 'bg-[#FAF9F6] text-[#122D4A] border-[#E3E0D8] hover:border-[#122D4A]'
-                      }`}
-                    >
-                      {isAr ? 'مخطط شجري (D3)' : 'D3 Tree Graph'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDiagramView('outline')}
-                      className={`px-3 py-1.5 text-xs font-semibold border transition-colors ${
-                        diagramView === 'outline'
-                          ? 'bg-[#122D4A] text-white border-[#122D4A]'
-                          : 'bg-[#FAF9F6] text-[#122D4A] border-[#E3E0D8] hover:border-[#122D4A]'
-                      }`}
-                    >
-                      {isAr ? 'عرض هيكلي مفصل' : 'Rollback Outline'}
-                    </button>
-                  </div>
-                </div>
-
-                {diagramView === 'd3' ? (
-                  <D3DecisionTreeDiagram
-                    root={analysis.evaluatedRoot}
-                    isAr={isAr}
-                    isValid={analysis.valid}
-                  />
-                ) : (
-                  <VisualTreeBranch
-                    node={analysis.evaluatedRoot}
-                    depth={0}
-                    parentType={null}
-                    isOptimalPath={analysis.valid}
-                    isAr={isAr}
-                  />
-                )}
-              </div>
-
-              {/* Plain-Language Executive Summary Card */}
-              <aside className="lg:col-span-3 bg-white border border-[#E3E0D8] p-5 space-y-4">
-                <div className="pb-3 border-b border-[#EFECE4] flex items-center justify-between gap-2">
-                  <div>
-                    <p className="text-[11px] font-semibold text-[#9E7823]">
-                      {isAr ? 'ترجمة تنفيذية مبسطة' : 'Plain-Language Brief'}
-                    </p>
-                    <h3 className="text-base font-bold text-[#122D4A]">
-                      {isAr ? 'الملخص التنفيذي للقرار' : 'Executive Summary'}
-                    </h3>
-                  </div>
-                  <ShieldCheck className="w-5 h-5 text-[#137333] shrink-0" />
-                </div>
-
-                {!analysis.valid ? (
-                  <p className="text-xs text-[#C5221F] leading-relaxed">
-                    {isAr
-                      ? 'يرجى استكمال وضبط مجموع الاحتمالات إلى 100% لعرض التوصية التنفيذية.'
-                      : 'Normalize chance probabilities to 100% to generate the executive brief.'}
-                  </p>
-                ) : (
-                  <div className="space-y-4 text-xs leading-relaxed text-[#3B4E62]">
-                    <div className="bg-[#FAF9F6] border border-[#E3E0D8] p-3.5">
-                      <p className="font-semibold text-[#5A6B7C] mb-1">
-                        {isAr ? '1. القرار الموصى به الآن' : '1. Recommended Choice Now'}
-                      </p>
-                      <p className="text-sm font-bold text-[#122D4A]">
-                        {analysis.bestRootDecisionLabel}
-                      </p>
-                      <p className="mt-1.5">
-                        {isAr ? (
-                          <>
-                            بناءً على الاحتمالات الحالية، يحقق هذا الخيار أعلى عائد متوقع قدره{' '}
-                            <span dir="ltr" className="font-mono-num font-bold text-[#137333]">
-                              {analysis.emvStar.toLocaleString('en-US', {
-                                maximumFractionDigits: 0,
-                              })}
-                            </span>
-                            .
-                          </>
-                        ) : (
-                          <>
-                            Given current odds, this option yields the highest expected net return of{' '}
-                            <span className="font-mono-num font-bold text-[#137333]">
-                              {analysis.emvStar.toLocaleString('en-US', {
-                                maximumFractionDigits: 0,
-                              })}
-                            </span>
-                            .
-                          </>
-                        )}
-                      </p>
-                    </div>
-
-                    <div className="bg-[#FFFDF6] border border-[#E6C770] p-3.5">
-                      <p className="font-semibold text-[#7A5B11] mb-1">
-                        {isAr ? '2. سقف ميزانية الدراسات (EVPI)' : '2. Max Research Budget (EVPI)'}
-                      </p>
-                      {analysis.evpi > 0 ? (
-                        <p>
-                          {isAr ? (
-                            <>
-                              أقصى مبلغ منطقي لدفعه مقابل دراسة سوق أو استشارة تزيل الغموض تماماً هو{' '}
-                              <span dir="ltr" className="font-mono-num font-bold text-[#122D4A]">
-                                {analysis.evpi.toLocaleString('en-US', {
-                                  maximumFractionDigits: 0,
-                                })}
-                              </span>
-                              . أي عرض استشاري أغلى من ذلك غير مجدٍ اقتصادياً.
-                            </>
-                          ) : (
-                            <>
-                              Never spend more than{' '}
-                              <span className="font-mono-num font-bold text-[#122D4A]">
-                                {analysis.evpi.toLocaleString('en-US', {
-                                  maximumFractionDigits: 0,
-                                })}
-                              </span>{' '}
-                              on forecasts or consulting to resolve uncertainty. Any higher fee destroys value.
-                            </>
-                          )}
-                        </p>
-                      ) : (
-                        <p>
-                          {isAr
-                            ? 'قيمة المعلومات الإضافية تساوي صفراً: هذا القرار يبقى الأفضل في كل سيناريوهات السوق، فلا تنفق على دراسات إضافية.'
-                            : 'EVPI is zero: this option dominates across every market state, so extra forecasting adds no value.'}
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="bg-[#FAF9F6] border border-[#E3E0D8] p-3.5">
-                      <p className="font-semibold text-[#5A6B7C] mb-1">
-                        {isAr ? '3. متانة القرار أمام تقلب السوق' : '3. Sensitivity & Stability'}
-                      </p>
-                      {sensitivitySwitches.length === 0 ? (
-                        <p className="text-[#137333] font-medium">
-                          {isAr
-                            ? 'قرار متين ومستقر عبر كامل نطاق المسح الاحتمالي المختار.'
-                            : 'Robust strategy: no decision switch across the swept probability range.'}
-                        </p>
-                      ) : (
-                        <p>
-                          {isAr ? (
-                            <>
-                              ينقلب القرار الأمثل عند نقطة التعادل{' '}
-                              <span dir="ltr" className="font-mono-num font-bold text-[#9E7823]">
-                                P = {(sensitivitySwitches[0].thresholdProb * 100).toFixed(1)}%
-                              </span>{' '}
-                              بين «{sensitivitySwitches[0].fromLabel}» و«{sensitivitySwitches[0].toLabel}».
-                            </>
-                          ) : (
-                            <>
-                              Decision flips at indifference threshold{' '}
-                              <span className="font-mono-num font-bold text-[#9E7823]">
-                                P = {(sensitivitySwitches[0].thresholdProb * 100).toFixed(1)}%
-                              </span>{' '}
-                              between “{sensitivitySwitches[0].fromLabel}” and “
-                              {sensitivitySwitches[0].toLabel}”.
-                            </>
-                          )}
-                        </p>
-                      )}
-                    </div>
-
-                    <Link
-                      to={localizedPath('/methodology')}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0B5394] hover:underline underline-offset-4"
-                    >
-                      <span>
-                        {isAr ? 'اقرأ منهجية التدقيق والمعايير ←' : 'Read Audit Methodology →'}
-                      </span>
-                    </Link>
-                  </div>
-                )}
-              </aside>
-            </section>
-          )}
-
-          {/* Validation Error Banner or Executive EVPI Results */}
-          {!analysis.valid ? (
-            <div className="bg-[#FCE8E6] border border-[#F2B8B5] p-6 flex items-start gap-3 text-[#C5221F]">
-              <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
-              <div className="text-sm space-y-1">
-                <p className="font-bold">
-                  {analysis.errorCode === 'INVALID_PROBABILITY_SUM'
-                    ? isAr
-                      ? 'تنبيه: البيانات المدخلة غير متسقة رياضياً — مجموع احتمالات إحدى عقد الفرص لا يساوي 1.00 (ضمن هامش ± 0.001)'
-                      : 'Math Validation Alert: Chance Node Probabilities Do Not Sum to 1.00 (± 0.001)'
-                    : analysis.errorCode === 'NEGATIVE_PROBABILITY'
-                    ? isAr
-                      ? 'تنبيه: البيانات المدخلة غير متسقة رياضياً — توجد قيمة احتمال سالبة أو تتجاوز 100%'
-                      : 'Math Validation Alert: Probability Outside Valid [0%, 100%] Range'
-                    : isAr
-                    ? 'يرجى ملء جميع الحقول المطلوبة بقيم رقمية صحيحة'
-                    : 'Please fill in all required fields with valid finite numeric values'}
+          {/* SECTION 2: OUTPUTS (Distinct Light Gray Engineering Surface) */}
+          <div className="bg-[#F4F5F7] border border-[#D5D0C5] p-6 sm:p-8 space-y-8">
+            <div className="pb-4 border-b border-[#D5D0C5] flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-[11px] font-semibold text-[#137333]">
+                  {isAr ? 'المرحلة 2 · نتائج المحرك الهندسي' : 'Stage 2 · Engine Output Surface'}
                 </p>
-                {analysis.invalidChanceNodeLabels.length > 0 && (
-                  <p className="text-xs">
-                    {isAr ? 'العقد المتأثرة:' : 'Affected chance nodes:'}{' '}
-                    {analysis.invalidChanceNodeLabels.join(' · ')}
-                  </p>
-                )}
+                <h2 className="text-lg font-bold text-[#122D4A]">
+                  {isAr
+                    ? '2. قسم المخرجات والتوصية الهندسية (Outputs)'
+                    : '2. Engineering Outputs, Risk Metrics & Recommendation (Outputs)'}
+                </h2>
               </div>
+              <span className="text-xs text-[#5A6B7C]">
+                {isAr
+                  ? 'خلفية رمادية محايدة تعرض النتائج المدققة ومؤشرات المخاطرة وتحليل الحساسية.'
+                  : 'Isolated output surface displaying verified metrics, risk variance, and sensitivity tools.'}
+              </span>
             </div>
-          ) : (
-            <>
-              {/* Executive KPIs */}
-              <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="bg-white border border-[#E3E0D8] p-5">
-                  <p className="text-xs text-[#5A6B7C] mb-1">
-                    {isAr ? 'القرار الاستراتيجي الأمثل' : 'Optimal Strategy (EMV*)'}
-                  </p>
-                  <p className="text-base font-bold text-[#122D4A] mb-1">
-                    {analysis.bestRootDecisionLabel}
-                  </p>
-                  <p className="text-xl font-bold font-mono-num text-[#137333]">
-                    {analysis.emvStar.toLocaleString('en-US', { maximumFractionDigits: 2 })}
-                  </p>
-                </div>
 
-                <div className="bg-white border border-[#E3E0D8] p-5">
-                  <p className="text-xs text-[#5A6B7C] mb-1">
-                    {isAr
-                      ? 'العائد المتوقع مع المعلومات التامة (EPPI)'
-                      : 'Expected Payoff w/ Perfect Info (EPPI)'}
-                  </p>
-                  <p className="text-2xl font-bold font-mono-num text-[#122D4A]">
-                    {analysis.eppi.toLocaleString('en-US', { maximumFractionDigits: 2 })}
-                  </p>
-                  <p className="text-[11px] text-[#5A6B7C] mt-1">
-                    {isAr ? 'عبر معرفة حالة السوق مسبقاً' : 'Choosing optimally per revealed state'}
-                  </p>
-                </div>
+            {/* Documented Self-Check Sheet (CHK Sheet) */}
+            <ChkSheetPanel report={decisionChkReport} compact />
 
-                <div className="bg-[#FFF8E1] border border-[#E6C770] p-5">
-                  <p className="text-xs text-[#7A5B11] font-semibold mb-1">
-                    {isAr
-                      ? 'قيمة المعلومات التامة (EVPI)'
-                      : 'Expected Value of Perfect Info (EVPI)'}
-                  </p>
-                  <p className="text-2xl font-bold font-mono-num text-[#122D4A]">
-                    {analysis.evpi.toLocaleString('en-US', { maximumFractionDigits: 2 })}
-                  </p>
-                  <p className="text-[11px] text-[#7A5B11] mt-1 font-mono-num">
-                    {analysis.evpiRatioPercent}% {isAr ? 'من EMV*' : 'of EMV*'}
-                  </p>
-                </div>
-
-                <div className="bg-white border border-[#E3E0D8] p-5">
-                  <p className="text-xs text-[#5A6B7C] mb-1">
-                    {isAr ? 'نطاق العوائد (الأسوأ .. الأفضل)' : 'Payoff Span (Min .. Max)'}
-                  </p>
-                  <p className="text-base font-bold font-mono-num text-[#122D4A]" dir="ltr">
-                    {analysis.minTerminalTotal.toLocaleString('en-US')} ..{' '}
-                    {analysis.maxTerminalTotal.toLocaleString('en-US')}
-                  </p>
-                  <p className="text-[11px] text-[#137333] flex items-center gap-1 mt-1.5 font-medium">
-                    <Check className="w-3.5 h-3.5" />
-                    <span>
+            {/* Strict Validation Gate: Halt calculations & show exact CHK-01..07 Critical alerts on violation */}
+            {!analysis.valid || !decisionChkMiddleware.criticalPassed ? (
+              <div className="bg-[#FCE8E6] border border-[#C5221F] p-6 space-y-2.5 text-[#C5221F]">
+                <div className="flex items-start gap-3">
+                  <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
+                  <div className="text-sm space-y-1.5">
+                    <p className="font-bold">
                       {isAr
-                        ? `${analysis.nodeCount} عقدة · احتمالات 100%`
-                        : `${analysis.nodeCount} nodes · 100% verified`}
-                    </span>
-                  </p>
+                        ? 'توقف المحرك الهندسي (Zero-Defect Halt): توجد مخالفات في قواعد التحقق الصارم يجب معالجتها أولاً'
+                        : 'Engineering Engine Halted (Zero-Defect Gate): Resolve the validation violations below'}
+                    </p>
+                    <ul className="list-disc ps-5 space-y-1 text-xs font-medium">
+                      {decisionChkReport.rules
+                        .filter((r) => r.status === 'fail')
+                        .map((r) => (
+                          <li key={r.id}>{isAr ? r.detailAr : r.detailEn}</li>
+                        ))}
+                    </ul>
+                    {analysis.invalidChanceNodeLabels.length > 0 && (
+                      <p className="text-xs font-semibold">
+                        {isAr ? 'العقد المتأثرة:' : 'Affected chance nodes:'}{' '}
+                        {analysis.invalidChanceNodeLabels.join(' · ')}
+                      </p>
+                    )}
+                  </div>
                 </div>
-              </section>
+              </div>
+            ) : (
+              <>
+                {/* Risk Aversion (EUT) Toggle Control Strip */}
+                <section className="bg-white border border-[#E3E0D8] p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                  <div className="flex items-start gap-3">
+                    <input
+                      id="risk-aversion-toggle"
+                      type="checkbox"
+                      checked={riskAverseEnabled}
+                      onChange={(e) => setRiskAverseEnabled(e.target.checked)}
+                      className="mt-1 h-4 w-4 accent-[#122D4A] cursor-pointer"
+                    />
+                    <div>
+                      <label
+                        htmlFor="risk-aversion-toggle"
+                        className="text-sm font-bold text-[#122D4A] cursor-pointer inline-flex items-center"
+                      >
+                        <span>
+                          {isAr
+                            ? 'تفعيل تحليل نفور المخاطرة (Risk Aversion — EUT)'
+                            : 'Enable Risk Aversion Analysis (Expected Utility Theory — EUT)'}
+                        </span>
+                        <InfoTooltip
+                          text={
+                            isAr
+                              ? 'تحوّل دالة المنفعة الأسية U(x) = 1 − e^(−x/R) العوائد المالية إلى وحدات منفعة لمراعاة تجنب المخاطر بدلاً من الاكتفاء بمتوسط EMV.'
+                              : 'Exponential Utility U(x) = 1 − e^(−x/R) maps monetary payoffs into utility units to account for risk aversion instead of pure EMV.'
+                          }
+                        />
+                      </label>
+                      <p className="text-xs text-[#5A6B7C] mt-0.5">
+                        {isAr
+                          ? 'عند التفعيل يُرتَّب القرار الأمثل حسب أعلى منفعة متوقعة E(U) والمكافئ المؤكد (CE) وتتحدث الشجرة بالمسار الأمثل للمنفعة.'
+                          : 'When enabled, optimal choice maximizes Expected Utility E(U) & Certainty Equivalent (CE), updating the optimal tree branch.'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 text-xs shrink-0">
+                    <label className="inline-flex items-center gap-2">
+                      <span className="font-semibold text-[#122D4A]">
+                        {isAr ? 'معامل تحمل المخاطرة (R):' : 'Risk Tolerance (R):'}
+                      </span>
+                      <input
+                        type="number"
+                        min={1000}
+                        step={25000}
+                        value={riskToleranceR}
+                        disabled={!riskAverseEnabled}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          if (Number.isFinite(v) && v >= 100) setRiskToleranceR(v);
+                        }}
+                        className="w-32 py-1.5 px-2.5 text-center font-mono-num font-bold bg-[#FAF9F6] border border-[#E3E0D8] text-[#122D4A] disabled:opacity-50"
+                      />
+                    </label>
+                    {[100000, 300000, 600000, 1000000].map((presetR) => (
+                      <button
+                        key={presetR}
+                        type="button"
+                        disabled={!riskAverseEnabled}
+                        onClick={() => setRiskToleranceR(presetR)}
+                        className={`px-2 py-1 font-mono-num border transition-colors disabled:opacity-40 ${
+                          riskToleranceR === presetR
+                            ? 'bg-[#122D4A] text-white border-[#122D4A]'
+                            : 'bg-[#FAF9F6] text-[#122D4A] border-[#E3E0D8] hover:border-[#122D4A]'
+                        }`}
+                      >
+                        {(presetR / 1000).toFixed(0)}k
+                      </button>
+                    ))}
+                  </div>
+                </section>
+
+                {/* Unit 5 Final Recommendation Box & Axis 3 Plain EVPI Box */}
+                <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                  <div className="lg:col-span-8 bg-[#E6F4EA] border border-[#9CD4AC] p-5 sm:p-6 space-y-2.5">
+                    <p className="text-xs font-semibold text-[#137333]">
+                      {isAr
+                        ? 'التوصية الهندسية النهائية (Unit 5 Decision Engine)'
+                        : 'Final Engineering Recommendation'}
+                    </p>
+                    <h3 className="text-lg sm:text-xl font-bold text-[#0F5C29]">
+                      {isAr
+                        ? `التوصية الهندسية: اختر [${
+                            riskAverseEnabled
+                              ? activeRecommendedLabel
+                              : riskUtilitySummary.recommendation.recommendedAltLabel
+                          }]`
+                        : `Engineering Recommendation: Choose [${
+                            riskAverseEnabled
+                              ? activeRecommendedLabel
+                              : riskUtilitySummary.recommendation.recommendedAltLabel
+                          }]`}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-[#122D4A] leading-relaxed">
+                      {isAr
+                        ? riskUtilitySummary.recommendation.reasonAr
+                        : riskUtilitySummary.recommendation.reasonEn}
+                    </p>
+                    {riskAverseEnabled && riskUtilitySummary.recommendation.eutDiffNoticeAr && (
+                      <div className="bg-white/80 border border-[#9CD4AC] px-3.5 py-2 text-xs font-semibold text-[#122D4A]">
+                        {isAr
+                          ? riskUtilitySummary.recommendation.eutDiffNoticeAr
+                          : riskUtilitySummary.recommendation.eutDiffNoticeEn}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="lg:col-span-4 bg-[#FFFDF6] border border-[#E6C770] p-5 sm:p-6 space-y-2">
+                    <p className="text-xs font-semibold text-[#7A5B11] flex items-center">
+                      <span>
+                        {isAr
+                          ? 'قيمة المعلومات التامة (EVPI)'
+                          : 'Value of Perfect Info (EVPI)'}
+                      </span>
+                      <InfoTooltip
+                        text={
+                          isAr
+                            ? 'تُحسب بالفرق بين العائد المتوقع عند المعرفة التامة (EPPI) وأفضل عائد متوقع حالياً (EMV*).'
+                            : 'Calculated as EPPI minus baseline EMV*; represents the exact ceiling for any market intelligence.'
+                        }
+                      />
+                    </p>
+                    <p dir="ltr" className="text-2xl font-bold font-mono-num text-[#122D4A]">
+                      {analysis.evpi.toLocaleString('en-US', { maximumFractionDigits: 2 })}{' '}
+                      <span className="text-xs font-semibold text-[#7A5B11]">{currency}</span>
+                    </p>
+                    <p className="text-xs text-[#7A5B11] leading-relaxed">
+                      {isAr
+                        ? 'هذا هو الحد الأقصى الذي ينبغي أن تدفعه مقابل دراسة جدوى دقيقة تزيل عدم اليقين تماماً.'
+                        : 'This is the maximum amount you should pay for an accurate feasibility study that eliminates uncertainty completely.'}
+                    </p>
+                  </div>
+                </section>
+
+                {/* Executive KPIs */}
+                <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div className="bg-white border border-[#E3E0D8] p-5">
+                    <p className="text-xs text-[#5A6B7C] mb-1 flex items-center">
+                      <span>
+                        {riskAverseEnabled
+                          ? isAr
+                            ? 'الخيار الأمثل بالمنفعة (CE / E(U))'
+                            : 'Optimal Risk-Averse Choice (CE)'
+                          : isAr
+                          ? 'القرار الاستراتيجي الأمثل (EMV*)'
+                          : 'Optimal Strategy (EMV*)'}
+                      </span>
+                      <InfoTooltip
+                        text={
+                          isAr
+                            ? 'EMV* هو أعلى عائد نقدي متوقع عبر البدائل، أو المكافئ المؤكد CE عند تفعيل نفور المخاطرة.'
+                            : 'EMV* is the highest expected monetary value across alternatives, or Certainty Equivalent CE when risk-averse.'
+                        }
+                      />
+                    </p>
+                    <p className="text-base font-bold text-[#122D4A] mb-1">
+                      {activeRecommendedLabel}
+                    </p>
+                    <p dir="ltr" className="text-xl font-bold font-mono-num text-[#137333]">
+                      {riskAverseEnabled
+                        ? `CE: ${riskUtilitySummary.bestCertaintyEquivalent.toLocaleString('en-US', {
+                            maximumFractionDigits: 0,
+                          })} ${currency}`
+                        : `${analysis.emvStar.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${currency}`}
+                    </p>
+                    <p dir="ltr" className="text-[11px] font-mono-num text-[#122D4A] mt-1 font-semibold">
+                      Net EMV (EMV* − C_study):{' '}
+                      {(Number.isFinite(netEmv) ? netEmv : analysis.emvStar).toLocaleString('en-US', {
+                        maximumFractionDigits: 2,
+                      })}{' '}
+                      {currency}
+                    </p>
+                    {riskAverseEnabled && (
+                      <p className="text-[11px] font-mono-num text-[#5A6B7C] mt-0.5">
+                        E(U) = {riskUtilitySummary.bestExpectedUtility.toFixed(4)}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="bg-white border border-[#E3E0D8] p-5">
+                    <p className="text-xs text-[#5A6B7C] mb-1 flex items-center">
+                      <span>
+                        {isAr
+                          ? 'العائد المتوقع مع المعلومات التامة (EPPI)'
+                          : 'Expected Payoff w/ Perfect Info (EPPI)'}
+                      </span>
+                      <InfoTooltip
+                        text={
+                          isAr
+                            ? 'متوسط العائد الذي ستحققه لو عرفت حالة الطبيعة المستقبلية يقيناً قبل اختيار البديل.'
+                            : 'Expected payoff if you could know the exact future market state before committing to a decision.'
+                        }
+                      />
+                    </p>
+                    <p dir="ltr" className="text-2xl font-bold font-mono-num text-[#122D4A]">
+                      {analysis.eppi.toLocaleString('en-US', { maximumFractionDigits: 2 })}
+                    </p>
+                    <p className="text-[11px] text-[#5A6B7C] mt-1">
+                      {isAr ? 'عبر معرفة حالة السوق مسبقاً' : 'Choosing optimally per revealed state'}
+                    </p>
+                  </div>
+
+                  <div className="bg-[#FFF8E1] border border-[#E6C770] p-5">
+                    <p className="text-xs text-[#7A5B11] font-semibold mb-1 flex items-center">
+                      <span>
+                        {isAr
+                          ? 'قيمة المعلومات التامة (EVPI)'
+                          : 'Expected Value of Perfect Info (EVPI)'}
+                      </span>
+                      <InfoTooltip
+                        text={
+                          isAr
+                            ? 'الحد الأعلى لأي ميزانية دراسات سوقية أو استشارات؛ أي تكلفة تفوق EVPI تهدر القيمة.'
+                            : 'Upper limit for market research or consulting fees; spending above EVPI destroys expected value.'
+                        }
+                      />
+                    </p>
+                    <p dir="ltr" className="text-2xl font-bold font-mono-num text-[#122D4A]">
+                      {analysis.evpi.toLocaleString('en-US', { maximumFractionDigits: 2 })}
+                    </p>
+                    <p className="text-[11px] text-[#7A5B11] mt-1 font-mono-num">
+                      {analysis.evpiRatioPercent}% {isAr ? 'من EMV*' : 'of EMV*'}
+                    </p>
+                  </div>
+
+                  <div className="bg-white border border-[#E3E0D8] p-5">
+                    <p className="text-xs text-[#5A6B7C] mb-1 flex items-center">
+                      <span>
+                        {isAr ? 'نطاق العوائد (الأسوأ .. الأفضل)' : 'Payoff Span (Min .. Max)'}
+                      </span>
+                      <InfoTooltip
+                        text={
+                          isAr
+                            ? 'يعرض أسوأ خسارة محتملة وأعلى عائد عبر جميع نهايات الشجرة لقياس التعرض للمخاطر.'
+                            : 'Shows minimum and maximum terminal net payoffs across all tree branches to gauge downside exposure.'
+                        }
+                      />
+                    </p>
+                    <p className="text-base font-bold font-mono-num text-[#122D4A]" dir="ltr">
+                      {analysis.minTerminalTotal.toLocaleString('en-US')} ..{' '}
+                      {analysis.maxTerminalTotal.toLocaleString('en-US')}
+                    </p>
+                    <p className="text-[11px] text-[#137333] flex items-center gap-1 mt-1.5 font-medium">
+                      <Check className="w-3.5 h-3.5" />
+                      <span>
+                        {isAr
+                          ? `${analysis.nodeCount} عقدة · 100% مدققة`
+                          : `${analysis.nodeCount} nodes · 100% verified`}
+                      </span>
+                    </p>
+                  </div>
+                </section>
+
+                {/* Statistical Risk Metrics & Utility Outputs Table */}
+                {riskUtilitySummary.alternatives.length > 0 && (
+                  <section className="bg-white border border-[#E3E0D8] overflow-hidden">
+                    <div className="p-6 border-b border-[#E3E0D8] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <h2 className="text-lg font-bold text-[#122D4A] flex items-center">
+                          <span>
+                            {isAr
+                              ? 'مؤشرات قياس المخاطرة الإحصائية وتقييم البدائل'
+                              : 'Statistical Risk Metrics & Alternative Evaluation'}
+                          </span>
+                          <InfoTooltip
+                            text={
+                              isAr
+                                ? 'يُظهر التباين (σ²) والانحراف المعياري (σ) ومعامل الاختلاف (CV%) لكل بديل؛ عندما يتجاوز CV% نسبة 30% يصدر تنبيه مخاطرة مرتفعة تلقائياً.'
+                                : 'Computes Variance (σ²), StdDev (σ), and Coefficient of Variation (CV%) per alternative; CV > 30% triggers an automatic high-variance alert.'
+                            }
+                          />
+                        </h2>
+                        <p className="text-xs text-[#5A6B7C] mt-1">
+                          {isAr
+                            ? 'تصنيف المخاطرة: منخفض (CV ≤ 15%) · متوسط (15% < CV ≤ 30%) · مرتفع (CV > 30%).'
+                            : 'Risk tiers: Low (CV ≤ 15%) · Medium (15% < CV ≤ 30%) · High (CV > 30%).'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs sm:text-sm border-collapse min-w-[760px]">
+                        <thead>
+                          <tr className="bg-[#F4F2EC] border-b border-[#E3E0D8] text-[#122D4A]">
+                            <th className="py-2.5 px-4 text-start font-semibold">
+                              {isAr ? 'البديل الاستراتيجي' : 'Alternative'}
+                            </th>
+                            <th className="py-2.5 px-3 text-center font-semibold">EMV</th>
+                            <th className="py-2.5 px-3 text-center font-semibold">
+                              {isAr ? 'التباين (σ²)' : 'Variance (σ²)'}
+                            </th>
+                            <th className="py-2.5 px-3 text-center font-semibold">
+                              {isAr ? 'الانحراف المعياري (σ)' : 'StdDev (σ)'}
+                            </th>
+                            <th className="py-2.5 px-3 text-center font-semibold">CV (%)</th>
+                            <th className="py-2.5 px-3 text-center font-semibold">
+                              {isAr ? 'مستوى المخاطرة' : 'Risk Tier'}
+                            </th>
+                            {riskAverseEnabled && (
+                              <>
+                                <th className="py-2.5 px-3 text-center font-semibold">E(U)</th>
+                                <th className="py-2.5 px-3 text-center font-semibold">
+                                  {isAr ? 'المكافئ المؤكد (CE)' : 'Certainty Eq. (CE)'}
+                                </th>
+                              </>
+                            )}
+                            <th className="py-2.5 px-4 text-start font-semibold">
+                              {isAr ? 'التحذير الهندسي' : 'Engineering Alert'}
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#EFECE4]">
+                          {riskUtilitySummary.alternatives.map((alt) => {
+                            const isSelectedOpt = riskAverseEnabled
+                              ? alt.isEutOptimal
+                              : alt.id === riskUtilitySummary.recommendation.recommendedAltId;
+                            return (
+                              <tr
+                                key={alt.id}
+                                className={
+                                  isSelectedOpt
+                                    ? 'bg-[#E6F4EA]/50'
+                                    : alt.highRiskCvOver30
+                                    ? 'bg-[#FFFDF6]'
+                                    : 'hover:bg-[#FAF9F6]'
+                                }
+                              >
+                                <td className="py-3 px-4 font-semibold text-[#122D4A]">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span>{alt.label}</span>
+                                    {alt.isEmvOptimal && (
+                                      <span className="text-[10px] font-bold text-[#137333]">
+                                        [{isAr ? 'أعلى EMV' : 'Max EMV'}]
+                                      </span>
+                                    )}
+                                    {riskAverseEnabled && alt.isEutOptimal && (
+                                      <span className="text-[10px] font-bold text-[#0B5394]">
+                                        [{isAr ? 'أعلى منفعة EU' : 'Max EU'}]
+                                      </span>
+                                    )}
+                                  </div>
+                                </td>
+                                <td
+                                  dir="ltr"
+                                  className="py-3 px-3 text-center font-mono-num font-bold text-[#122D4A]"
+                                >
+                                  {alt.emv.toLocaleString('en-US', { maximumFractionDigits: 2 })}
+                                </td>
+                                <td
+                                  dir="ltr"
+                                  className="py-3 px-3 text-center font-mono-num text-[#3B4E62]"
+                                >
+                                  {alt.variance.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                                </td>
+                                <td
+                                  dir="ltr"
+                                  className="py-3 px-3 text-center font-mono-num font-semibold text-[#122D4A]"
+                                >
+                                  {alt.stdDev.toLocaleString('en-US', { maximumFractionDigits: 2 })}
+                                </td>
+                                <td
+                                  dir="ltr"
+                                  className={`py-3 px-3 text-center font-mono-num font-bold ${
+                                    alt.riskLevel === 'high'
+                                      ? 'text-[#C5221F]'
+                                      : alt.riskLevel === 'medium'
+                                      ? 'text-[#9E7823]'
+                                      : 'text-[#137333]'
+                                  }`}
+                                >
+                                  {alt.cvPercent.toFixed(1)}%
+                                </td>
+                                <td className="py-3 px-3 text-center font-semibold">
+                                  <span
+                                    className={
+                                      alt.riskLevel === 'high'
+                                        ? 'text-[#C5221F]'
+                                        : alt.riskLevel === 'medium'
+                                        ? 'text-[#9E7823]'
+                                        : 'text-[#137333]'
+                                    }
+                                  >
+                                    {isAr ? alt.riskLevelAr : alt.riskLevelEn}
+                                  </span>
+                                </td>
+                                {riskAverseEnabled && (
+                                  <>
+                                    <td
+                                      dir="ltr"
+                                      className="py-3 px-3 text-center font-mono-num font-semibold text-[#0B5394]"
+                                    >
+                                      {alt.expectedUtility.toFixed(4)}
+                                    </td>
+                                    <td
+                                      dir="ltr"
+                                      className="py-3 px-3 text-center font-mono-num font-bold text-[#122D4A]"
+                                    >
+                                      {alt.certaintyEquivalent.toLocaleString('en-US', {
+                                        maximumFractionDigits: 0,
+                                      })}
+                                    </td>
+                                  </>
+                                )}
+                                <td className="py-3 px-4 text-xs leading-relaxed">
+                                  {alt.highRiskCvOver30 ? (
+                                    <span className="text-[#C5221F] font-semibold">
+                                      {isAr
+                                        ? 'تنبيه هندسي: هذا البديل يحمل تبايناً عالياً. يُوصى بمراجعة تحمل المخاطرة قبل الاعتماد عليه.'
+                                        : 'Engineering Alert: High variance (CV > 30%). Review risk tolerance before committing.'}
+                                    </span>
+                                  ) : (
+                                    <span className="text-[#137333]">
+                                      {isAr ? 'استقرار تبايني مقبول (CV ≤ 30%)' : 'Acceptable dispersion (CV ≤ 30%)'}
+                                    </span>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                )}
+
+                {/* Live D3 Graphical Decision Tree + Executive Decision Brief */}
+                {analysis.evaluatedRoot && (
+                  <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                    <div className="lg:col-span-9 bg-white border border-[#E3E0D8] p-6 space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <h2 className="text-lg font-bold text-[#122D4A]">
+                            {isAr
+                              ? 'المخطط الرسومي لشجرة القرارات (D3)'
+                              : 'Graphical Decision Tree Visualization (D3)'}
+                          </h2>
+                          <p className="text-xs text-[#5A6B7C] mt-0.5">
+                            {isAr
+                              ? 'المسار الأمثل مميز بالأخضر الداكن، والفروع المستبعدة بالرمادي المشطوب (//). انقر على أي عقدة لفحص تفاصيلها.'
+                              : 'Optimal path highlighted in dark green; pruned branches in gray with slash hatches (//). Click any node to inspect.'}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setDiagramView('d3')}
+                            className={`px-3 py-1.5 text-xs font-semibold border transition-colors ${
+                              diagramView === 'd3'
+                                ? 'bg-[#122D4A] text-white border-[#122D4A]'
+                                : 'bg-[#FAF9F6] text-[#122D4A] border-[#E3E0D8] hover:border-[#122D4A]'
+                            }`}
+                          >
+                            {isAr ? 'مخطط شجري (D3)' : 'D3 Tree Graph'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDiagramView('outline')}
+                            className={`px-3 py-1.5 text-xs font-semibold border transition-colors ${
+                              diagramView === 'outline'
+                                ? 'bg-[#122D4A] text-white border-[#122D4A]'
+                                : 'bg-[#FAF9F6] text-[#122D4A] border-[#E3E0D8] hover:border-[#122D4A]'
+                            }`}
+                          >
+                            {isAr ? 'عرض هيكلي مفصل' : 'Rollback Outline'}
+                          </button>
+                        </div>
+                      </div>
+
+                      {diagramView === 'd3' ? (
+                        <D3DecisionTreeDiagram
+                          root={analysis.evaluatedRoot}
+                          isAr={isAr}
+                          isValid={analysis.valid && decisionChkReport.allPassed}
+                          optimalRootChildOverrideId={activeOptimalRootChildId}
+                        />
+                      ) : (
+                        <VisualTreeBranch
+                          node={analysis.evaluatedRoot}
+                          depth={0}
+                          parentType={null}
+                          isOptimalPath={analysis.valid && decisionChkReport.allPassed}
+                          isAr={isAr}
+                        />
+                      )}
+                    </div>
+
+                    {/* Plain-Language Executive Summary Card */}
+                    <aside className="lg:col-span-3 bg-white border border-[#E3E0D8] p-5 space-y-4">
+                      <div className="pb-3 border-b border-[#EFECE4] flex items-center justify-between gap-2">
+                        <div>
+                          <p className="text-[11px] font-semibold text-[#9E7823]">
+                            {isAr ? 'ترجمة تنفيذية مبسطة' : 'Plain-Language Brief'}
+                          </p>
+                          <h3 className="text-base font-bold text-[#122D4A]">
+                            {isAr ? 'الملخص التنفيذي للقرار' : 'Executive Summary'}
+                          </h3>
+                        </div>
+                        <ShieldCheck className="w-5 h-5 text-[#137333] shrink-0" />
+                      </div>
+
+                      <div className="space-y-4 text-xs leading-relaxed text-[#3B4E62]">
+                        <div className="bg-[#FAF9F6] border border-[#E3E0D8] p-3.5">
+                          <p className="font-semibold text-[#5A6B7C] mb-1">
+                            {isAr ? '1. القرار الموصى به الآن' : '1. Recommended Choice Now'}
+                          </p>
+                          <p className="text-sm font-bold text-[#137333]">
+                            {riskAverseEnabled
+                              ? activeRecommendedLabel
+                              : riskUtilitySummary.recommendation.recommendedAltLabel}
+                          </p>
+                          <p className="mt-1.5">
+                            {isAr ? (
+                              <>
+                                يحقق البديل الأعلى عائداً متوقعاً قدره{' '}
+                                <span dir="ltr" className="font-mono-num font-bold text-[#137333]">
+                                  {analysis.emvStar.toLocaleString('en-US', {
+                                    maximumFractionDigits: 0,
+                                  })}
+                                </span>
+                                {riskAverseEnabled && (
+                                  <>
+                                    {' '}
+                                    ومكافئاً مؤكداً{' '}
+                                    <span dir="ltr" className="font-mono-num font-bold text-[#0B5394]">
+                                      CE ={' '}
+                                      {riskUtilitySummary.bestCertaintyEquivalent.toLocaleString('en-US', {
+                                        maximumFractionDigits: 0,
+                                      })}
+                                    </span>
+                                  </>
+                                )}
+                                .
+                              </>
+                            ) : (
+                              <>
+                                Top financial EMV* reaches{' '}
+                                <span className="font-mono-num font-bold text-[#137333]">
+                                  {analysis.emvStar.toLocaleString('en-US', {
+                                    maximumFractionDigits: 0,
+                                  })}
+                                </span>
+                                {riskAverseEnabled && (
+                                  <>
+                                    {' '}
+                                    with Certainty Equivalent{' '}
+                                    <span className="font-mono-num font-bold text-[#0B5394]">
+                                      CE ={' '}
+                                      {riskUtilitySummary.bestCertaintyEquivalent.toLocaleString('en-US', {
+                                        maximumFractionDigits: 0,
+                                      })}
+                                    </span>
+                                  </>
+                                )}
+                                .
+                              </>
+                            )}
+                          </p>
+                        </div>
+
+                        <div className="bg-[#FFFDF6] border border-[#E6C770] p-3.5">
+                          <p className="font-semibold text-[#7A5B11] mb-1">
+                            {isAr ? '2. سقف ميزانية الدراسات (EVPI)' : '2. Max Research Budget (EVPI)'}
+                          </p>
+                          {analysis.evpi > 0 ? (
+                            <p>
+                              {isAr ? (
+                                <>
+                                  هذا هو الحد الأقصى الذي ينبغي أن تدفعه مقابل دراسة جدوى دقيقة تزيل عدم اليقين تماماً:{' '}
+                                  <span dir="ltr" className="font-mono-num font-bold text-[#122D4A]">
+                                    {analysis.evpi.toLocaleString('en-US', {
+                                      maximumFractionDigits: 0,
+                                    })}
+                                  </span>
+                                  .
+                                </>
+                              ) : (
+                                <>
+                                  Maximum budget for a perfect feasibility study removing all uncertainty:{' '}
+                                  <span className="font-mono-num font-bold text-[#122D4A]">
+                                    {analysis.evpi.toLocaleString('en-US', {
+                                      maximumFractionDigits: 0,
+                                    })}
+                                  </span>
+                                  .
+                                </>
+                              )}
+                            </p>
+                          ) : (
+                            <p>
+                              {isAr
+                                ? 'قيمة المعلومات الإضافية تساوي صفراً: هذا القرار يبقى الأفضل في كل سيناريوهات السوق.'
+                                : 'EVPI is zero: this option dominates across every market state.'}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="bg-[#FAF9F6] border border-[#E3E0D8] p-3.5">
+                          <p className="font-semibold text-[#5A6B7C] mb-1">
+                            {isAr ? '3. متانة القرار أمام تقلب السوق' : '3. Sensitivity & Stability'}
+                          </p>
+                          {sensitivitySwitches.length === 0 ? (
+                            <p className="text-[#137333] font-medium">
+                              {isAr
+                                ? 'قرار متين ومستقر عبر كامل نطاق المسح الاحتمالي المختار.'
+                                : 'Robust strategy: no decision switch across the swept probability range.'}
+                            </p>
+                          ) : (
+                            <p>
+                              {isAr ? (
+                                <>
+                                  ينقلب القرار الأمثل عند نقطة التعادل{' '}
+                                  <span dir="ltr" className="font-mono-num font-bold text-[#9E7823]">
+                                    P = {(sensitivitySwitches[0].thresholdProb * 100).toFixed(1)}%
+                                  </span>{' '}
+                                  بين «{sensitivitySwitches[0].fromLabel}» و«{sensitivitySwitches[0].toLabel}».
+                                </>
+                              ) : (
+                                <>
+                                  Decision flips at indifference threshold{' '}
+                                  <span className="font-mono-num font-bold text-[#9E7823]">
+                                    P = {(sensitivitySwitches[0].thresholdProb * 100).toFixed(1)}%
+                                  </span>{' '}
+                                  between “{sensitivitySwitches[0].fromLabel}” and “
+                                  {sensitivitySwitches[0].toLabel}”.
+                                </>
+                              )}
+                            </p>
+                          )}
+                        </div>
+
+                        <Link
+                          to={localizedPath('/methodology')}
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0B5394] hover:underline underline-offset-4"
+                        >
+                          <span>
+                            {isAr ? 'اقرأ منهجية التدقيق والمعايير ←' : 'Read Audit Methodology →'}
+                          </span>
+                        </Link>
+                      </div>
+                    </aside>
+                  </section>
+                )}
 
               {/* Perfect Info Clairvoyance Breakdown */}
               <section className="bg-white border border-[#E3E0D8] overflow-hidden">
@@ -3216,10 +3974,51 @@ export const DecisionTreeEvpiView: React.FC = () => {
                       </div>
                     </div>
                   )}
+                  {/* Interactive Break-Even Probability Calculator & EMV(p) Intersection Chart */}
+                  {tableSensitivity.rootAltLabels.length >= 2 && (
+                    <DecisionBreakEvenChart
+                      builderMode={builderMode}
+                      matrix={matrix}
+                      targetStateIdx={safeMatrixStateIdx}
+                      points={chartSensitivityPoints}
+                      altLabels={tableSensitivity.rootAltLabels}
+                      baselineProb={tableSensitivity.baselineProb}
+                      targetLabel={tableSensitivity.targetLabel}
+                      defaultTopTwo={topTwoAltIndices}
+                      isAr={isAr}
+                    />
+                  )}
                 </section>
               )}
+
+              {/* Axis 4 V2.0: Bayesian Imperfect Information (EVII) */}
+              {builderMode === 'matrix' && (
+                <DecisionEviiBayesPanel
+                  matrix={matrix}
+                  isMatrixValid={analysis.valid && decisionChkMiddleware.criticalPassed}
+                  isAr={isAr}
+                />
+              )}
+
+              {/* Axis 4 V2.0: Integrated 10,000-Trial Normal Monte Carlo Simulator */}
+              <DecisionMonteCarloPanel
+                alternatives={riskUtilitySummary.alternatives}
+                isAr={isAr}
+              />
+
+              {/* Stochastic Uncertainty Batch Sensitivity Runner */}
+              <DecisionMonteCarloBatchPanel
+                builderMode={builderMode}
+                matrix={matrix}
+                customTree={customTree}
+                studyCost={studyCost}
+                currency={currency}
+                isTreeValid={analysis.valid && decisionChkMiddleware.criticalPassed}
+                isAr={isAr}
+              />
             </>
           )}
+          </div>
         </div>
       )}
 
@@ -3228,7 +4027,9 @@ export const DecisionTreeEvpiView: React.FC = () => {
         <div className="space-y-6 pt-8">
           <section className="bg-white border border-[#E3E0D8] p-7 space-y-4">
             <h2 className="text-lg font-bold text-[#122D4A]">
-              {isAr ? 'الصياغة الرياضية البايزية (LaTeX)' : 'Bayesian Decision Mathematical Formulations (LaTeX)'}
+              {isAr
+                ? 'الصياغة الرياضية البايزية ومعادلات المخاطرة والمنفعة (LaTeX)'
+                : 'Decision, Statistical Risk, Utility & Bayesian Formulations (LaTeX)'}
             </h2>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <LatexEquationBox
@@ -3241,12 +4042,50 @@ export const DecisionTreeEvpiView: React.FC = () => {
                 latex={String.raw`\text{EPPI} = \sum_{j=1}^{m} P(S_j)\,\max_{i}\!\big(V_{ij}\big) \quad \Big| \quad \text{EVPI} = \text{EPPI} - \text{EMV}^*`}
                 isAr={isAr}
               />
+              <LatexEquationBox
+                title={
+                  isAr
+                    ? '3. التباين والانحراف المعياري ومعامل الاختلاف (σ², σ, CV%)'
+                    : '3. Statistical Risk Metrics (Variance, StdDev, CV%)'
+                }
+                latex={String.raw`\sigma^2 = \sum_{i=1}^{n} P_i (X_i - \text{EMV})^2 \quad \Big| \quad \sigma = \sqrt{\sigma^2} \quad \Big| \quad \text{CV} = \frac{\sigma}{|\text{EMV}|} \times 100\%`}
+                isAr={isAr}
+              />
+              <LatexEquationBox
+                title={
+                  isAr
+                    ? '4. نقطة التعادل الاحتمالية بين بديلين (p*)'
+                    : '4. Break-Even Indifference Probability (p*)'
+                }
+                latex={String.raw`p(X_1) + (1-p)(Y_1) = p(X_2) + (1-p)(Y_2) \implies p^* = \frac{Y_2 - Y_1}{(X_1 - Y_1) - (X_2 - Y_2)}`}
+                isAr={isAr}
+              />
+              <LatexEquationBox
+                title={
+                  isAr
+                    ? '5. نظرية المنفعة المتوقعة والمكافئ المؤكد (EUT)'
+                    : '5. Exponential Expected Utility & Certainty Equivalent (EUT)'
+                }
+                latex={String.raw`U(X) = 1 - e^{-X/R}, \quad E(U) = \sum_{i=1}^{n} P_i U(X_i) \quad \Big| \quad \text{CE} = -R \ln\!\Big(\sum_{i=1}^{n} P_i e^{-X_i/R}\Big)`}
+                isAr={isAr}
+              />
+              <LatexEquationBox
+                title={
+                  isAr
+                    ? '6. المعلومات غير المثالية ونظرية بايز (EVII)'
+                    : '6. Bayesian Posterior Updating & Imperfect Info (EVII)'
+                }
+                latex={String.raw`P(S_j \mid I_k) = \frac{P(I_k \mid S_j)\,P(S_j)}{\sum_{r} P(I_k \mid S_r)\,P(S_r)} \quad \Big| \quad \text{EVII} = \text{EMV}_{\text{with info}} - \text{EMV}^*`}
+                isAr={isAr}
+              />
             </div>
           </section>
 
           <section className="bg-white border border-[#E3E0D8] p-7 space-y-4">
             <h2 className="text-lg font-bold text-[#122D4A]">
-              {isAr ? 'معادلات حساب EMV و EPPI و EVPI في Excel' : 'Native Excel Formulas for EMV, EPPI & EVPI'}
+              {isAr
+                ? 'معادلات Excel الديناميكية المحمية وقاعدة CHK-01'
+                : 'Audited Native Excel Formulas & CHK-01 Gate'}
             </h2>
             <div className="space-y-3 text-xs">
               <div>
@@ -3262,13 +4101,13 @@ export const DecisionTreeEvpiView: React.FC = () => {
               </div>
               <div>
                 <p className="font-semibold text-[#122D4A] mb-1">
-                  {isAr ? '2) أفضل قيمة متوقعة بدون معلومات إضافية (EMV*):' : '2) Best Expected Monetary Value (EMV*):'}
+                  {isAr ? '2) التباين (σ²) والانحراف المعياري (σ) ومعامل الاختلاف (CV%):' : '2) Variance (σ²), StdDev (σ), and CV (%):'}
                 </p>
                 <code
                   dir="ltr"
                   className="block font-mono-num bg-[#F4F2EC] border border-[#E3E0D8] p-3 overflow-x-auto"
                 >
-                  =MAX(E6:E8)
+                  σ² = MAX(0, SUMPRODUCT(C6:D6, C6:D6, $C$5:$D$5) - (E6+B6)^2) &nbsp;|&nbsp; σ = SQRT(F6) &nbsp;|&nbsp; CV = IF(ABS(E6)&lt;0.000001, 0, G6/ABS(E6))
                 </code>
               </div>
               <div>
@@ -3279,7 +4118,18 @@ export const DecisionTreeEvpiView: React.FC = () => {
                   dir="ltr"
                   className="block font-mono-num bg-[#F4F2EC] border border-[#E3E0D8] p-3 overflow-x-auto"
                 >
-                  EPPI = SUMPRODUCT(C9:D9, C5:D5) &nbsp;|&nbsp; EVPI = EPPI - EMV*
+                  EMV* = MAX(E6:E8) &nbsp;|&nbsp; EPPI = SUMPRODUCT(C9:D9, $C$5:$D$5) &nbsp;|&nbsp; EVPI = EPPI - EMV*
+                </code>
+              </div>
+              <div>
+                <p className="font-semibold text-[#122D4A] mb-1">
+                  {isAr ? '4) خلية التحقق الآلي أسفل عمود الاحتمالات (CHK-01):' : '4) Probability Sum Gate Row (CHK-01):'}
+                </p>
+                <code
+                  dir="ltr"
+                  className="block font-mono-num bg-[#F4F2EC] border border-[#E3E0D8] p-3 overflow-x-auto"
+                >
+                  =IF(ABS(SUM(C5:D5)-1)&gt;0.000001, &quot;خطأ CHK-01: مجموع الاحتمالات يجب أن يساوي 100%&quot;, &quot;CHK-01 مطابق (100%)&quot;)
                 </code>
               </div>
             </div>

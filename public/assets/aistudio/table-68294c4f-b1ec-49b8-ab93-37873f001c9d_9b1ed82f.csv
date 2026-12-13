@@ -1,0 +1,7 @@
+﻿الجلسة,الأداة,المعادلات الأساسية,CHK الرئيسي
+1,تحليل شجرة القرارات (Decision Tree),"EMV, EPPI, EVPI",CHK-01: ΣP = 1.0
+2,جدولة الورشيات والنقل (Shift Scheduling),"Utilization, Cycle Time",CHK-02: وقت التنفيذ ≤ المتاح
+3,نظرية الطوابير والمخاطر (Queuing),"ρ = λ/(c×μ), L = λ×W",CHK-03: ρ < 1
+4,موازنة خط التجميع (Line Balancing),"Takt Time, Efficiency",CHK-04: N ≥ Nmin
+5,التحكم الإحصائي (SPC Charts),"UCL, LCL, A2R̄",CHK-05: لا نقاط خارج السيطرة
+6,العمليات المستدامة (Sustainability),CO2e = Σ(Activity × EF),CHK-06: عوامل انبعاث صحيحة
