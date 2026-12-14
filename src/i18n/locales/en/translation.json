@@ -1,0 +1,131 @@
+{
+  "decisionTree": {
+    "title": "Decision Tree Analysis",
+    "subtitle": "Quantitative decision-making workbench under stochastic uncertainty",
+    "inputSection": "Input Parameters",
+    "actionsSection": "Analysis Actions",
+    "outputSection": "Results & Interactive Charts",
+    "calculate": "Calculate Results",
+    "reset": "Reset Model",
+    "confirmResetTitle": "Confirm Model Reset",
+    "confirmResetBody": "Reset all alternatives, state probabilities, and payoff matrix entries back to the default scenario?",
+    "confirm": "Yes, Reset",
+    "cancel": "Cancel",
+    "optimalDecision": "Optimal Decision",
+    "emv": "Expected Monetary Value (EMV)",
+    "emvStar": "Optimal Expected Value (EMV*)",
+    "eppi": "Expected Payoff w/ Perfect Info (EPPI)",
+    "evpi": "Expected Value of Perfect Info (EVPI)",
+    "netEMV": "Net Expected Value (Net EMV)",
+    "recommendation": "Analytical Recommendation & Risk Analysis",
+    "exportExcel": "Export to Excel",
+    "exportPDF": "Export to PDF",
+    "print": "Print",
+    "exportJSON": "Export JSON",
+    "barChartTitle": "EMV Comparison Across Alternatives",
+    "doughnutChartTitle": "Value Breakdown (EMV* / EPPI / EVPI)",
+    "riskChartTitle": "Risk Range Chart (Worst to Best Case)",
+    "searchPlaceholder": "Filter alternatives...",
+    "darkMode": "Dark Mode",
+    "lightMode": "Light Mode"
+  },
+  "header": {
+    "platform": "MuhkamWare Platform",
+    "languageToggle": "العربية",
+    "badge": "Operations Research & Decision Engineering"
+  },
+  "actions": {
+    "normalizeProbabilities": "Normalize to 100%",
+    "addAlternative": "Add Alternative",
+    "addState": "Add State of Nature",
+    "loadPreset": "Load Reference Scenario",
+    "runMonteCarlo": "Run Monte Carlo Batch",
+    "exportAuditedPdf": "Export Audited PDF",
+    "exportSheetJs": "Export Audited Workbook (.xlsx)"
+  },
+  "charts": {
+    "yAxisCurrency": "Expected Value",
+    "xAxisAlternatives": "Strategic Alternatives",
+    "optimalLegend": "Optimal Alternative (EMV*)",
+    "otherLegend": "Other Alternatives",
+    "worstCase": "Worst Case",
+    "bestCase": "Best Case",
+    "riskSpread": "Risk Spread"
+  },
+  "monteCarlo": {
+    "title": "Stochastic Monte Carlo Batch Sensitivity Runner",
+    "iterations": "Iterations",
+    "distribution": "Sampling Distribution",
+    "volatility": "Volatility Factor",
+    "dominantAlternative": "Dominant Alternative",
+    "winRate": "Win Rate",
+    "meanEmvStar": "Mean EMV*",
+    "p05Floor": "P05 Floor",
+    "p95Ceiling": "P95 Ceiling"
+  },
+  "chk": {
+    "suiteTitle": "Self-Check Verification Sheet (CHK Sheet)",
+    "statusPass": "Passed",
+    "statusFail": "Failed",
+    "statusWarning": "Warning",
+    "priorityCritical": "Critical",
+    "priorityWarning": "Warning",
+    "canProceed": "All critical verification gates passed",
+    "blocked": "Critical CHK errors block calculation execution",
+    "CHK-01": {
+      "name": "Probability Sum (ΣP_i = 1.0)",
+      "pass": "Probability distribution sums to 1.000 within tolerance (±0.001).",
+      "fail": "Probability sum deviates from 1.000 (±0.001).",
+      "action": "Adjust probabilities manually or click Normalize 100%."
+    },
+    "CHK-02": {
+      "name": "Probability Range (0 ≤ P_i ≤ 1)",
+      "pass": "All state probabilities lie strictly within [0, 1].",
+      "fail": "Negative, >1, or non-numeric probability values detected.",
+      "action": "Enter valid decimal probabilities between 0 and 1."
+    },
+    "CHK-03": {
+      "name": "Alternatives & States Count (m ≥ 2, n ≥ 2)",
+      "pass": "Sufficient decision alternatives and nature states provided.",
+      "fail": "At least 2 alternatives and 2 states are required.",
+      "action": "Add at least one more alternative or nature state."
+    },
+    "CHK-04": {
+      "name": "Payoff Matrix Completeness (V_ij)",
+      "pass": "All payoff matrix cells contain valid finite numbers.",
+      "fail": "Empty or non-numeric cells detected in the payoff matrix.",
+      "action": "Fill every highlighted matrix cell with a finite number."
+    },
+    "CHK-05": {
+      "name": "Unified Currency Consistency",
+      "pass": "All payoffs and study costs share one unified currency unit.",
+      "fail": "Mixed or undefined currency units detected.",
+      "action": "Select a single unified currency and convert all values."
+    },
+    "CHK-06": {
+      "name": "Cost Non-Negativity (C_study ≥ 0)",
+      "pass": "Study cost and upfront costs satisfy non-negativity (≥ 0).",
+      "fail": "Negative or invalid study/upfront cost detected.",
+      "action": "Update study and upfront costs to values ≥ 0."
+    },
+    "CHK-07": {
+      "name": "EVPI Sanity & Net EMV",
+      "pass": "EVPI ≥ 0 and Net EMV = EMV* - C_study are mathematically consistent.",
+      "fail": "Warning: Negative EVPI or EPPI - EMV* consistency mismatch.",
+      "action": "Verify payoff inputs and ensure study cost ≤ EVPI."
+    }
+  },
+  "errors": {
+    "validationFailed": "Input validation failed. Please resolve critical CHK errors before calculating.",
+    "calculationFailed": "Unable to complete calculation due to inconsistent inputs or outputs.",
+    "emptyMatrix": "Payoff matrix is empty or mismatched with alternative/state counts.",
+    "probabilitySumInvalid": "Sum of state probabilities must equal 1.000 (±0.001).",
+    "probabilityOutOfRange": "Every probability value must lie within [0, 1].",
+    "nonFiniteNumber": "Non-finite value (NaN or Infinity) detected in numeric field.",
+    "negativeCost": "Study cost and upfront costs cannot be negative.",
+    "insufficientOptions": "At least 2 strategic alternatives and 2 nature states are required.",
+    "currencyMismatch": "Please unify currency units across all alternatives and costs.",
+    "exportFailed": "Failed to generate export artifact. Verify inputs and retry.",
+    "negativeEvpi": "Mathematical violation: EVPI cannot be negative."
+  }
+}

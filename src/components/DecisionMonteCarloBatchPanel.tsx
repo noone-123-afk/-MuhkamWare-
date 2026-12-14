@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   BarChart3,
   Download,
   FileSpreadsheet,
+  FileText,
   Layers,
   Play,
   Plus,
@@ -11,6 +12,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  buildTreeFromMatrix,
   type DecisionTreeNode,
   type PayoffMatrixInput,
 } from '../utils/decisionTreeSolver';
@@ -18,14 +20,20 @@ import {
   buildMonteCarloBatchCsv,
   DEFAULT_MONTE_CARLO_BATCHES,
   type MonteCarloBatchConfig,
+  type MonteCarloBatchRunnerOutput,
   type MonteCarloBatchScenarioSummary,
   runDecisionTreeMonteCarloBatchRunner,
   type StochasticDistributionType,
 } from '../utils/decisionTreeMonteCarlo';
+import {
+  type DecisionChkMiddlewareResult,
+  runDecisionTreeChkMiddleware,
+} from '../utils/decisionTreeChk';
+import { downloadAuditedDecisionTreePdf } from '../utils/decisionTreePdfAuditExport';
 import { ChkSheetPanel } from './ChkSheetPanel';
 import { InfoTooltip } from './InfoTooltip';
 
-interface DecisionMonteCarloBatchPanelProps {
+export interface DecisionMonteCarloBatchPanelProps {
   builderMode: 'matrix' | 'tree';
   matrix: PayoffMatrixInput;
   customTree: DecisionTreeNode;
@@ -33,6 +41,8 @@ interface DecisionMonteCarloBatchPanelProps {
   currency: string;
   isTreeValid: boolean;
   isAr: boolean;
+  chkMiddleware?: DecisionChkMiddlewareResult;
+  onBatchResultChange?: (result: MonteCarloBatchRunnerOutput | null) => void;
 }
 
 const DIST_LABELS: Record<
@@ -47,6 +57,40 @@ const DIST_LABELS: Record<
 
 const ALT_PALETTE = ['#122D4A', '#137333', '#0B5394', '#9E7823', '#7A3E9D', '#C5221F'];
 
+interface HistogramBin {
+  index: number;
+  start: number;
+  end: number;
+  count: number;
+  pct: number;
+}
+
+function buildHistogram(samples: number[], binCount = 16): HistogramBin[] {
+  if (!samples || samples.length === 0) return [];
+  let min = samples[0];
+  let max = samples[0];
+  for (const s of samples) {
+    if (s < min) min = s;
+    if (s > max) max = s;
+  }
+  const span = Math.max(1e-6, max - min);
+  const step = span / binCount;
+  const counts = new Array<number>(binCount).fill(0);
+  for (const s of samples) {
+    const rawIdx = Math.floor((s - min) / step);
+    const idx = Math.max(0, Math.min(binCount - 1, rawIdx));
+    counts[idx] += 1;
+  }
+  const total = samples.length;
+  return counts.map((count, index) => ({
+    index,
+    start: min + index * step,
+    end: min + (index + 1) * step,
+    count,
+    pct: Number(((count / total) * 100).toFixed(1)),
+  }));
+}
+
 export const DecisionMonteCarloBatchPanel: React.FC<
   DecisionMonteCarloBatchPanelProps
 > = ({
@@ -57,6 +101,8 @@ export const DecisionMonteCarloBatchPanel: React.FC<
   currency,
   isTreeValid,
   isAr,
+  chkMiddleware,
+  onBatchResultChange,
 }) => {
   const [batches, setBatches] = useState<MonteCarloBatchConfig[]>(
     DEFAULT_MONTE_CARLO_BATCHES
@@ -64,6 +110,7 @@ export const DecisionMonteCarloBatchPanel: React.FC<
   const [targetThreshold, setTargetThreshold] = useState<number>(0);
   const [runVersion, setRunVersion] = useState<number>(1);
   const [inspectedBatchIdx, setInspectedBatchIdx] = useState<number>(0);
+  const [hoveredBinIdx, setHoveredBinIdx] = useState<number | null>(null);
 
   const batchResult = useMemo(() => {
     void runVersion;
@@ -87,14 +134,40 @@ export const DecisionMonteCarloBatchPanel: React.FC<
     batches,
   ]);
 
-  if (!isTreeValid || !batchResult) return null;
+  useEffect(() => {
+    onBatchResultChange?.(batchResult);
+  }, [batchResult, onBatchResultChange]);
 
-  const safeInspectedIdx = Math.min(
-    inspectedBatchIdx,
-    Math.max(0, batchResult.batches.length - 1)
-  );
+  const safeInspectedIdx = batchResult
+    ? Math.min(inspectedBatchIdx, Math.max(0, batchResult.batches.length - 1))
+    : 0;
   const inspectedBatch: MonteCarloBatchScenarioSummary | undefined =
-    batchResult.batches[safeInspectedIdx];
+    batchResult?.batches[safeInspectedIdx];
+
+  const emvHistogram = useMemo(
+    () => (inspectedBatch ? buildHistogram(inspectedBatch.emvStarSamples, 16) : []),
+    [inspectedBatch]
+  );
+
+  if (!isTreeValid || !batchResult) {
+    return (
+      <section className="bg-white border border-[#E3E0D8] p-6 space-y-2">
+        <div className="flex items-center gap-2 text-xs font-semibold text-[#9E7823]">
+          <Layers className="w-4 h-4 shrink-0" />
+          <span>
+            {isAr
+              ? 'منفّذ دفعات محاكاة مونت كارلو للحساسية العشوائية'
+              : 'Monte Carlo Stochastic Batch Sensitivity Runner'}
+          </span>
+        </div>
+        <p className="text-xs text-[#5A6B7C]">
+          {isAr
+            ? 'يتوقف تشغيل دفعات مونت كارلو مؤقتاً حتى تجتاز شجرة القرارات فحوصات الاتزان الحرجة (CHK-01..06).'
+            : 'Monte Carlo batch execution is paused until critical CHK-01..06 validation rules pass.'}
+        </p>
+      </section>
+    );
+  }
 
   const updateBatch = (
     idx: number,
@@ -116,7 +189,7 @@ export const DecisionMonteCarloBatchPanel: React.FC<
         nameEn: `Batch ${nextIdx}: Custom Sensitivity`,
         trials: 1000,
         seed: 400000 + nextIdx * 7919,
-        distribution: 'pert',
+        distribution: 'uniform',
         payoffVolatilityPct: 25,
         probabilityConcentrationK: 12,
         studyCostVolatilityPct: 10,
@@ -180,17 +253,62 @@ export const DecisionMonteCarloBatchPanel: React.FC<
     URL.revokeObjectURL(url);
   };
 
-  // Compute global range for EMV* & EVPI percentile box-whisker SVG
+  const handleExportBatchPdf = () => {
+    if (!batchResult.valid) return;
+    const activeTree =
+      builderMode === 'matrix' ? buildTreeFromMatrix(matrix) : customTree;
+    const fallbackChk =
+      chkMiddleware ??
+      runDecisionTreeChkMiddleware(
+        {
+          nodeLabel: matrix.decisionLabel,
+          probabilities: matrix.states.map((s) => s.probability),
+          stateLabels: matrix.states.map((s) => s.name),
+          alternativesCount: matrix.alternatives.length,
+          statesCount: matrix.states.length,
+          payoffs: matrix.payoffs,
+          currencies: [currency],
+          studyCost,
+          upfrontCosts: matrix.alternatives.map((a) => a.upfrontCost),
+          calculationsReady: batchResult.baselineAnalysis.valid,
+          emvStar: batchResult.baselineAnalysis.emvStar,
+          eppi: batchResult.baselineAnalysis.eppi,
+          evpi: batchResult.baselineAnalysis.evpi,
+        },
+        { lang: isAr ? 'ar' : 'en', stopOnFirstCritical: false }
+      );
+
+    downloadAuditedDecisionTreePdf({
+      lang: isAr ? 'ar' : 'en',
+      builderMode,
+      matrix,
+      tree: activeTree,
+      analysis: batchResult.baselineAnalysis,
+      chkMiddleware: fallbackChk,
+      monteCarloBatchResult: batchResult,
+      studyCost,
+      currency,
+    });
+  };
+
   const allEmvBounds = batchResult.batches.flatMap((b) => [
     b.emvStarP5,
     b.emvStarP95,
     b.deterministicEmvStar,
   ]);
-  const emvMin =
-    allEmvBounds.length > 0 ? Math.min(...allEmvBounds) : 0;
-  const emvMax =
-    allEmvBounds.length > 0 ? Math.max(...allEmvBounds) : 1;
+  const emvMin = allEmvBounds.length > 0 ? Math.min(...allEmvBounds) : 0;
+  const emvMax = allEmvBounds.length > 0 ? Math.max(...allEmvBounds) : 1;
   const emvSpan = Math.max(1, emvMax - emvMin);
+
+  const maxHistPct = Math.max(1, ...emvHistogram.map((b) => b.pct));
+  const activeBin =
+    hoveredBinIdx !== null ? emvHistogram[hoveredBinIdx] ?? null : null;
+
+  const topStochasticAlt = inspectedBatch
+    ? [...inspectedBatch.alternativeStats].sort(
+        (a, b) => b.winRatePct - a.winRatePct
+      )[0]
+    : undefined;
 
   return (
     <section className="bg-white border border-[#E3E0D8] p-6 space-y-6">
@@ -208,7 +326,7 @@ export const DecisionMonteCarloBatchPanel: React.FC<
           <h2 className="text-lg font-bold text-[#122D4A] flex items-center">
             <span>
               {isAr
-                ? 'مختبر الدفعات المتعددة لعدم اليقين العشوائي (Dirichlet + PERT / Triangular / Normal)'
+                ? 'مختبر الدفعات المتعددة لعدم اليقين العشوائي (Dirichlet + PERT / Triangular / Normal / Uniform)'
                 : 'Multi-Batch Stochastic Sensitivity Runner (Dirichlet Probabilities + Payoff Distributions)'}
             </span>
             <InfoTooltip
@@ -242,16 +360,25 @@ export const DecisionMonteCarloBatchPanel: React.FC<
           <button
             type="button"
             onClick={() => setRunVersion((v) => v + 1)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 font-semibold bg-[#122D4A] text-white hover:bg-[#0D2136] transition-colors"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 font-semibold bg-[#122D4A] text-white hover:bg-[#0D2136] transition-colors cursor-pointer"
           >
             <Play className="w-3.5 h-3.5" />
             <span>{isAr ? 'تشغيل الدفعات' : 'Run Batch Suite'}</span>
           </button>
           <button
             type="button"
+            onClick={handleExportBatchPdf}
+            disabled={!batchResult.valid}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 font-semibold bg-white border border-[#E3E0D8] hover:border-[#122D4A] text-[#122D4A] disabled:opacity-40 cursor-pointer"
+          >
+            <FileText className="w-3.5 h-3.5 text-[#C5221F]" />
+            <span>{isAr ? 'تقرير PDF المدقق' : 'Audited PDF'}</span>
+          </button>
+          <button
+            type="button"
             onClick={handleExportBatchCsv}
             disabled={!batchResult.valid}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 font-semibold bg-white border border-[#E3E0D8] hover:border-[#122D4A] text-[#122D4A] disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 font-semibold bg-white border border-[#E3E0D8] hover:border-[#122D4A] text-[#122D4A] disabled:opacity-40 cursor-pointer"
           >
             <FileSpreadsheet className="w-3.5 h-3.5 text-[#137333]" />
             <span>CSV</span>
@@ -260,13 +387,80 @@ export const DecisionMonteCarloBatchPanel: React.FC<
             type="button"
             onClick={handleExportBatchJson}
             disabled={!batchResult.valid}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 font-semibold bg-white border border-[#E3E0D8] hover:border-[#122D4A] text-[#122D4A] disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 font-semibold bg-white border border-[#E3E0D8] hover:border-[#122D4A] text-[#122D4A] disabled:opacity-40 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5 text-[#0B5394]" />
             <span>JSON</span>
           </button>
         </div>
       </div>
+
+      {/* Stochastic Stability KPI Strip */}
+      {inspectedBatch && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="border border-[#E3E0D8] bg-[#FAF9F6] p-3.5">
+            <span className="block text-[11px] text-[#5A6B7C] font-semibold">
+              {isAr ? 'الأكثر فوزاً تحت عدم اليقين' : 'Stochastic Dominant Choice'}
+            </span>
+            <span className="block text-sm font-bold text-[#122D4A] mt-1 truncate">
+              {topStochasticAlt?.label ?? inspectedBatch.deterministicWinner}
+            </span>
+            <span className="block text-[11px] font-mono-num text-[#137333] font-semibold mt-0.5">
+              {topStochasticAlt ? `${topStochasticAlt.winRatePct}%` : '—'}{' '}
+              {isAr ? 'معدل الفوز' : 'win rate'}
+            </span>
+          </div>
+
+          <div className="border border-[#E3E0D8] bg-[#FAF9F6] p-3.5">
+            <span className="block text-[11px] text-[#5A6B7C] font-semibold">
+              {isAr ? 'معدل انقلاب القرار (Policy Flip)' : 'Policy Flip Rate'}
+            </span>
+            <span
+              className={`block text-lg font-mono-num font-bold mt-1 ${
+                inspectedBatch.policySwitchRatePct >= 25
+                  ? 'text-[#C5221F]'
+                  : inspectedBatch.policySwitchRatePct >= 10
+                  ? 'text-[#9E7823]'
+                  : 'text-[#137333]'
+              }`}
+            >
+              {inspectedBatch.policySwitchRatePct}%
+            </span>
+            <span className="block text-[11px] text-[#5A6B7C] mt-0.5">
+              {isAr
+                ? `مقابل الأساس: ${inspectedBatch.deterministicWinner}`
+                : `vs Baseline: ${inspectedBatch.deterministicWinner}`}
+            </span>
+          </div>
+
+          <div className="border border-[#E3E0D8] bg-[#FAF9F6] p-3.5">
+            <span className="block text-[11px] text-[#5A6B7C] font-semibold">
+              {isAr ? 'نطاق الثقة 90% لـ EMV* (P5..P95)' : 'EMV* 90% Interval (P5..P95)'}
+            </span>
+            <span dir="ltr" className="block text-sm font-mono-num font-bold text-[#122D4A] mt-1">
+              {inspectedBatch.emvStarP5.toLocaleString('en-US', { maximumFractionDigits: 0 })} ..{' '}
+              {inspectedBatch.emvStarP95.toLocaleString('en-US', { maximumFractionDigits: 0 })}{' '}
+              {currency}
+            </span>
+            <span dir="ltr" className="block text-[11px] font-mono-num text-[#5A6B7C] mt-0.5">
+              Mean: {inspectedBatch.emvStarMean.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+            </span>
+          </div>
+
+          <div className="border border-[#E3E0D8] bg-[#FAF9F6] p-3.5">
+            <span className="block text-[11px] text-[#5A6B7C] font-semibold">
+              {isAr ? 'سقف EVPI في الذيل الأعلى (P95)' : 'Tail EVPI Ceiling (P95)'}
+            </span>
+            <span dir="ltr" className="block text-lg font-mono-num font-bold text-[#7A5B11] mt-1">
+              {inspectedBatch.evpiP95.toLocaleString('en-US', { maximumFractionDigits: 0 })}{' '}
+              {currency}
+            </span>
+            <span dir="ltr" className="block text-[11px] font-mono-num text-[#5A6B7C] mt-0.5">
+              Mean EVPI: {inspectedBatch.evpiMean.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Layer 1: Batch Configuration Matrix */}
       <div className="space-y-3">
@@ -281,7 +475,7 @@ export const DecisionMonteCarloBatchPanel: React.FC<
               type="button"
               onClick={addBatch}
               disabled={batches.length >= 6}
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold border border-[#E3E0D8] bg-[#FAF9F6] hover:border-[#122D4A] text-[#122D4A] disabled:opacity-40"
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold border border-[#E3E0D8] bg-[#FAF9F6] hover:border-[#122D4A] text-[#122D4A] disabled:opacity-40 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{isAr ? 'إضافة دفعة' : 'Add Batch'}</span>
@@ -292,7 +486,7 @@ export const DecisionMonteCarloBatchPanel: React.FC<
                 setBatches(DEFAULT_MONTE_CARLO_BATCHES);
                 setInspectedBatchIdx(0);
               }}
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium border border-[#E3E0D8] bg-white hover:border-[#122D4A] text-[#5A6B7C]"
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium border border-[#E3E0D8] bg-white hover:border-[#122D4A] text-[#5A6B7C] cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
               <span>{isAr ? 'إعادة الافتراضي' : 'Reset Presets'}</span>
@@ -458,7 +652,7 @@ export const DecisionMonteCarloBatchPanel: React.FC<
                       type="button"
                       onClick={() => removeBatch(idx)}
                       disabled={batches.length <= 1}
-                      className="p-1 text-[#5A6B7C] hover:text-[#C5221F] disabled:opacity-30"
+                      className="p-1 text-[#5A6B7C] hover:text-[#C5221F] disabled:opacity-30 cursor-pointer"
                       aria-label={isAr ? 'حذف الدفعة' : 'Remove batch'}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -506,10 +700,10 @@ export const DecisionMonteCarloBatchPanel: React.FC<
                       P5 .. P95 (EMV*)
                     </th>
                     <th className="py-2 px-2.5 text-center font-semibold">
-                      {isAr ? `متوسط Net EMV` : `Mean Net EMV`}
+                      {isAr ? 'متوسط Net EMV' : 'Mean Net EMV'}
                     </th>
                     <th className="py-2 px-2.5 text-center font-semibold">
-                      {isAr ? `متوسط EVPI (P95)` : `Mean EVPI (P95)`}
+                      {isAr ? 'متوسط EVPI (P95)' : 'Mean EVPI (P95)'}
                     </th>
                     <th className="py-2 px-2.5 text-center font-semibold">
                       {isAr ? 'احتمال انقلاب القرار' : 'Policy Flip Rate'}
@@ -639,7 +833,6 @@ export const DecisionMonteCarloBatchPanel: React.FC<
                 role="img"
                 aria-label={isAr ? 'مخطط نطاق تشتت EMV*' : 'EMV* Percentile Range Chart'}
               >
-                {/* Baseline vertical reference */}
                 {(() => {
                   const baseX =
                     145 +
@@ -680,7 +873,7 @@ export const DecisionMonteCarloBatchPanel: React.FC<
                     <g
                       key={b.batchId}
                       onClick={() => setInspectedBatchIdx(i)}
-                      style={{ cursor: 'pointer' }}
+                      className="cursor-pointer"
                     >
                       <text
                         x={10}
@@ -747,14 +940,15 @@ export const DecisionMonteCarloBatchPanel: React.FC<
                   </span>
                 </div>
 
-                <div className="space-y-2 bg-white border border-[#E3E0D8] p-3">
+                <div className="space-y-2.5 bg-white border border-[#E3E0D8] p-3">
                   {inspectedBatch.topDrivers.slice(0, 6).map((drv) => {
                     const absCorr = Math.min(1, Math.abs(drv.spearmanWithEmvStar));
                     const isPositive = drv.spearmanWithEmvStar >= 0;
+                    const barPct = Math.max(4, absCorr * 100);
                     return (
-                      <div key={drv.id} className="space-y-0.5">
+                      <div key={drv.id} className="space-y-1">
                         <div className="flex items-center justify-between text-[11px]">
-                          <span className="font-medium text-[#122D4A] truncate max-w-[68%]">
+                          <span className="font-medium text-[#122D4A] truncate max-w-[66%]">
                             {drv.label}
                           </span>
                           <span
@@ -769,15 +963,20 @@ export const DecisionMonteCarloBatchPanel: React.FC<
                             {drv.spearmanWithEvpi.toFixed(2)}
                           </span>
                         </div>
-                        <div className="w-full h-2 bg-[#EFECE4] overflow-hidden">
-                          <div
-                            className="h-full transition-all duration-300"
-                            style={{
-                              width: `${Math.max(4, absCorr * 100)}%`,
-                              backgroundColor: isPositive ? '#137333' : '#C5221F',
-                            }}
+                        <svg
+                          viewBox="0 0 100 4"
+                          preserveAspectRatio="none"
+                          className="w-full h-2 bg-[#EFECE4] block"
+                          aria-hidden="true"
+                        >
+                          <rect
+                            x="0"
+                            y="0"
+                            width={barPct}
+                            height="4"
+                            fill={isPositive ? '#137333' : '#C5221F'}
                           />
-                        </div>
+                        </svg>
                       </div>
                     );
                   })}
@@ -792,6 +991,83 @@ export const DecisionMonteCarloBatchPanel: React.FC<
               </div>
             )}
           </div>
+
+          {/* Chart C: EMV* Frequency Histogram for Selected Batch */}
+          {inspectedBatch && emvHistogram.length > 0 && (
+            <div className="bg-[#FAF9F6] border border-[#E3E0D8] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-bold text-[#122D4A] flex items-center gap-1.5">
+                  <BarChart3 className="w-3.5 h-3.5 text-[#0B5394]" />
+                  <span>
+                    {isAr
+                      ? `توزيع التكرارات الاحتمالي لـ EMV* — ${inspectedBatch.nameAr} (${inspectedBatch.distribution.toUpperCase()})`
+                      : `EMV* Frequency Histogram — ${inspectedBatch.nameEn} (${inspectedBatch.distribution.toUpperCase()})`}
+                  </span>
+                </h3>
+                <span className="text-[11px] font-mono-num text-[#5A6B7C]">
+                  {activeBin
+                    ? `[${Math.round(activeBin.start).toLocaleString('en-US')} .. ${Math.round(
+                        activeBin.end
+                      ).toLocaleString('en-US')}] · ${activeBin.count} trials (${activeBin.pct}%)`
+                    : isAr
+                    ? 'مرر المؤشر فوق أي عمود لعرض عدد المحاكايات والنطاق'
+                    : 'Hover any bin to inspect trial count and EMV* range'}
+                </span>
+              </div>
+
+              <svg
+                viewBox="0 0 640 165"
+                className="w-full h-auto bg-white border border-[#E3E0D8]"
+                role="img"
+                aria-label={isAr ? 'مدرج تكرار EMV*' : 'EMV* Frequency Histogram'}
+              >
+                {emvHistogram.map((bin, idx) => {
+                  const slotW = 580 / emvHistogram.length;
+                  const x = 30 + idx * slotW;
+                  const barH = (bin.pct / maxHistPct) * 112;
+                  const y = 132 - barH;
+                  const isHovered = hoveredBinIdx === idx;
+                  const containsMedian =
+                    inspectedBatch.emvStarP50 >= bin.start &&
+                    inspectedBatch.emvStarP50 <= bin.end;
+                  return (
+                    <g
+                      key={bin.index}
+                      onMouseEnter={() => setHoveredBinIdx(idx)}
+                      onMouseLeave={() => setHoveredBinIdx(null)}
+                      className="cursor-pointer"
+                    >
+                      <rect
+                        x={x + 2}
+                        y={y}
+                        width={Math.max(4, slotW - 4)}
+                        height={Math.max(2, barH)}
+                        fill={
+                          isHovered
+                            ? '#C89B3C'
+                            : containsMedian
+                            ? '#137333'
+                            : '#122D4A'
+                        }
+                        opacity={isHovered ? 1 : 0.85}
+                      />
+                    </g>
+                  );
+                })}
+                <line x1={30} y1={132} x2={610} y2={132} stroke="#CBD5E1" strokeWidth={1} />
+                <text x={30} y={150} fontSize="9.5" fill="#5A6B7C" textAnchor="start">
+                  {Math.round(emvHistogram[0].start).toLocaleString('en-US')} {currency}
+                </text>
+                <text x={320} y={150} fontSize="9.5" fill="#137333" fontWeight="700" textAnchor="middle">
+                  P50: {Math.round(inspectedBatch.emvStarP50).toLocaleString('en-US')}
+                </text>
+                <text x={610} y={150} fontSize="9.5" fill="#5A6B7C" textAnchor="end">
+                  {Math.round(emvHistogram[emvHistogram.length - 1].end).toLocaleString('en-US')}{' '}
+                  {currency}
+                </text>
+              </svg>
+            </div>
+          )}
 
           {/* Alternative Win-Rate & Stability Strip for Inspected Batch */}
           {inspectedBatch && (
@@ -811,42 +1087,42 @@ export const DecisionMonteCarloBatchPanel: React.FC<
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                {inspectedBatch.alternativeStats.map((alt, idx) => (
-                  <div
-                    key={alt.label}
-                    className="bg-white border border-[#E3E0D8] p-3.5 space-y-2"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[#122D4A] truncate">
-                        {alt.label}
-                      </span>
-                      <span
-                        className="text-xs font-mono-num font-bold"
-                        style={{ color: ALT_PALETTE[idx % ALT_PALETTE.length] }}
+                {inspectedBatch.alternativeStats.map((alt, idx) => {
+                  const accent = ALT_PALETTE[idx % ALT_PALETTE.length];
+                  const fillWidth = Math.min(100, Math.max(0, alt.winRatePct));
+                  return (
+                    <div
+                      key={alt.label}
+                      className="bg-white border border-[#E3E0D8] p-3.5 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-[#122D4A] truncate">
+                          {alt.label}
+                        </span>
+                        <span className="text-xs font-mono-num font-bold text-[#122D4A]">
+                          {alt.winRatePct}% {isAr ? 'فوز' : 'Win'}
+                        </span>
+                      </div>
+                      <svg
+                        viewBox="0 0 100 4"
+                        preserveAspectRatio="none"
+                        className="w-full h-2 bg-[#EFECE4] block"
+                        aria-hidden="true"
                       >
-                        {alt.winRatePct}% {isAr ? 'فوز' : 'Win'}
-                      </span>
+                        <rect x="0" y="0" width={fillWidth} height="4" fill={accent} />
+                      </svg>
+                      <div className="flex items-center justify-between text-[11px] font-mono-num text-[#5A6B7C]">
+                        <span>
+                          Mean: {alt.meanEmv.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                        </span>
+                        <span>
+                          P5..P95: {alt.p5.toLocaleString('en-US', { maximumFractionDigits: 0 })}..
+                          {alt.p95.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                        </span>
+                      </div>
                     </div>
-                    <div className="w-full h-2 bg-[#EFECE4]">
-                      <div
-                        className="h-full"
-                        style={{
-                          width: `${Math.min(100, alt.winRatePct)}%`,
-                          backgroundColor: ALT_PALETTE[idx % ALT_PALETTE.length],
-                        }}
-                      />
-                    </div>
-                    <div className="flex items-center justify-between text-[11px] font-mono-num text-[#5A6B7C]">
-                      <span>
-                        Mean: {alt.meanEmv.toLocaleString('en-US', { maximumFractionDigits: 0 })}
-                      </span>
-                      <span>
-                        P5..P95: {alt.p5.toLocaleString('en-US', { maximumFractionDigits: 0 })}..
-                        {alt.p95.toLocaleString('en-US', { maximumFractionDigits: 0 })}
-                      </span>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

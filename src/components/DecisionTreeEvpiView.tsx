@@ -7,6 +7,7 @@ import {
   Check,
   Download,
   FileSpreadsheet,
+  FileText,
   GitBranch,
   Plus,
   RotateCcw,
@@ -48,6 +49,10 @@ import {
 import { downloadDecisionTreeWorkbook } from '../utils/decisionTreeExcel';
 import { downloadAuditedDecisionTreeSheetJs } from '../utils/decisionTreeSheetJsExport';
 import {
+  downloadAuditedDecisionTreePdf,
+  type PdfVisualSnapshot,
+} from '../utils/decisionTreePdfAuditExport';
+import {
   captureSvgElementToPngDataUrl,
   D3DecisionTreeDiagram,
 } from './D3DecisionTreeDiagram';
@@ -58,6 +63,7 @@ import { DecisionBreakEvenChart } from './DecisionBreakEvenChart';
 import { DecisionEviiBayesPanel } from './DecisionEviiBayesPanel';
 import { DecisionMonteCarloPanel } from './DecisionMonteCarloPanel';
 import { DecisionMonteCarloBatchPanel } from './DecisionMonteCarloBatchPanel';
+import type { MonteCarloBatchRunnerOutput } from '../utils/decisionTreeMonteCarlo';
 import Decimal from 'decimal.js';
 import {
   DECISION_TREE_CHK_I18N_KEYS,
@@ -68,8 +74,9 @@ import {
   calculateNetEMV,
   generateRecommendation,
 } from '../utils/decisionTreeEngine';
+import { DecisionTree } from './DecisionTree';
 
-type ActiveTab = 'workspace' | 'formulas' | 'methodology';
+type ActiveTab = 'workspace' | 'studio' | 'formulas' | 'methodology';
 type BuilderMode = 'matrix' | 'tree';
 type PresetKey = 'capacity' | 'suppliers' | 'launch3x3' | 'sequential' | 'custom';
 
@@ -653,6 +660,7 @@ export const DecisionTreeEvpiView: React.FC = () => {
   const [riskToleranceR, setRiskToleranceR] = useState(300000);
   const [currency, setCurrency] = useState<string>(() => (isAr ? 'SAR' : 'USD'));
   const [studyCost, setStudyCost] = useState<number>(0);
+  const [mcBatchResult, setMcBatchResult] = useState<MonteCarloBatchRunnerOutput | null>(null);
 
   // LocalStorage saved scenarios + JSON import feedback
   const [scenarioName, setScenarioName] = useState('');
@@ -1568,6 +1576,48 @@ export const DecisionTreeEvpiView: React.FC = () => {
     }
   };
 
+  const handleExportAuditedPdf = async () => {
+    try {
+      const visualSnapshots: PdfVisualSnapshot[] = [];
+      const treePng = await captureSvgElementToPngDataUrl('#muhkamware-dtree-svg').catch(
+        () => null
+      );
+      if (treePng) {
+        visualSnapshots.push({
+          title: 'Decision Tree Diagram (Optimal Path Highlighted)',
+          dataUrl: treePng,
+        });
+      }
+      const built = downloadAuditedDecisionTreePdf({
+        lang,
+        builderMode,
+        matrix,
+        tree: activeTree,
+        analysis,
+        chkMiddleware: decisionChkMiddleware,
+        alternativeRiskMetrics: riskUtilitySummary.alternatives,
+        sensitivityPoints: chartSensitivityPoints,
+        monteCarloBatchResult: mcBatchResult,
+        studyCost,
+        currency,
+        visualSnapshots,
+      });
+      setIoNotice({
+        type: 'ok',
+        text: isAr
+          ? `تم تصدير تقرير التحقق المدقق PDF عبر jsPDF (${built.pageCount} صفحات · ${decisionChkMiddleware.passedCount}/${decisionChkMiddleware.totalCount} قواعد CHK).`
+          : `Audited verification PDF exported via jsPDF (${built.pageCount} pages · ${decisionChkMiddleware.passedCount}/${decisionChkMiddleware.totalCount} CHK rules).`,
+      });
+    } catch {
+      setIoNotice({
+        type: 'err',
+        text: isAr
+          ? 'تعذر إنشاء تقرير التحقق المدقق بصيغة PDF.'
+          : 'Failed to generate audited verification PDF report.',
+      });
+    }
+  };
+
   const maxSensEppi = Math.max(
     1,
     ...chartSensitivityPoints.map((pt) => Math.max(Math.abs(pt.eppi), Math.abs(pt.evpi)))
@@ -1845,6 +1895,11 @@ export const DecisionTreeEvpiView: React.FC = () => {
               en: 'Tree Builder & EVPI Results',
             },
             {
+              id: 'studio',
+              ar: 'المصفوفة والرسوم البيانية (Studio)',
+              en: 'Matrix & Charts Studio',
+            },
+            {
               id: 'formulas',
               ar: 'المعادلات الرياضية وصيغ Excel',
               en: 'Mathematical Model & Excel Formulas',
@@ -2007,7 +2062,7 @@ export const DecisionTreeEvpiView: React.FC = () => {
                       builderMode === 'matrix' &&
                       (matrix.states.length === 0 || matrix.alternatives.length === 0)
                     }
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-[#122D4A] text-white hover:bg-[#0D2136] disabled:opacity-40"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-[#122D4A] text-white hover:bg-[#0D2136] disabled:opacity-40 cursor-pointer"
                     title={
                       isAr
                         ? 'تصدير مصنف Excel مدقق يتضمن مصفوفة العوائد وورقة CHK-01..07 عبر SheetJS'
@@ -2019,6 +2074,23 @@ export const DecisionTreeEvpiView: React.FC = () => {
                       {isAr
                         ? 'تصدير Excel مدقق (SheetJS)'
                         : 'Audited .xlsx (SheetJS)'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportAuditedPdf}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-[#9E7823] text-white hover:bg-[#7A5B11] cursor-pointer"
+                    title={
+                      isAr
+                        ? 'تصدير تقرير التحقق والتدقيق الكامل بصيغة PDF احترافية عبر jsPDF'
+                        : 'Export complete audited verification report as a formatted PDF using jsPDF'
+                    }
+                  >
+                    <FileText className="w-3.5 h-3.5 text-white" />
+                    <span>
+                      {isAr
+                        ? 'تقرير التحقق المدقق (jsPDF)'
+                        : 'Audited Verification PDF (jsPDF)'}
                     </span>
                   </button>
                   <button
@@ -4015,10 +4087,19 @@ export const DecisionTreeEvpiView: React.FC = () => {
                 currency={currency}
                 isTreeValid={analysis.valid && decisionChkMiddleware.criticalPassed}
                 isAr={isAr}
+                chkMiddleware={decisionChkMiddleware}
+                onBatchResultChange={setMcBatchResult}
               />
             </>
           )}
           </div>
+        </div>
+      )}
+
+      {/* TAB 1B: Structured Matrix & Charts Studio */}
+      {activeTab === 'studio' && (
+        <div className="pt-8">
+          <DecisionTree />
         </div>
       )}
 

@@ -3,9 +3,17 @@ import type { ChkRuleResult, ChkSuiteReport } from './chkEngine';
 
 export type ChkCheckType = 'Mathematical' | 'Logical' | 'Range' | 'Completeness';
 export type ChkPriority = 'Critical' | 'Warning' | 'Info';
+export type DecisionChkRuleCode =
+  | 'CHK-01'
+  | 'CHK-02'
+  | 'CHK-03'
+  | 'CHK-04'
+  | 'CHK-05'
+  | 'CHK-06'
+  | 'CHK-07';
 
 export interface DecisionChkValidationOutput {
-  code: 'CHK-01' | 'CHK-02' | 'CHK-03' | 'CHK-04' | 'CHK-05' | 'CHK-06' | 'CHK-07';
+  code: DecisionChkRuleCode;
   nameAr: string;
   nameEn: string;
   checkType: ChkCheckType;

@@ -29,6 +29,7 @@ import { GreenIETransportModule } from './GreenIETransportModule';
 import { AuditReportExportButton } from './AuditReportExportButton';
 import { ChkSheetPanel } from './ChkSheetPanel';
 import { InteractiveShiftGanttChart } from './InteractiveShiftGanttChart';
+import { SchedulingComponent } from './SchedulingComponent';
 import {
   buildChkSuite,
   convertTimeUnit,
@@ -38,7 +39,7 @@ import {
   type TimeUnit,
 } from '../utils/chkEngine';
 
-type ProductTab = 'tool' | 'solver' | 'overview';
+type ProductTab = 'studio' | 'tool' | 'solver' | 'overview';
 
 const DAYS_AR = ['الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'];
 const DAYS_EN = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -432,6 +433,11 @@ export const ShiftSchedulingProductView: React.FC = () => {
               en: 'Interactive Solver & Workbook Preview',
             },
             {
+              id: 'studio',
+              ar: 'استوديو الجدولة و OEE والنقل',
+              en: 'Production, OEE & Transport Studio',
+            },
+            {
               id: 'solver',
               ar: 'إعدادات Solver وكود VBA',
               en: 'Solver Setup & VBA Code',
@@ -459,6 +465,13 @@ export const ShiftSchedulingProductView: React.FC = () => {
           </button>
         ))}
       </div>
+
+      {/* TAB 0: Production, Shift Scheduling, OEE & Internal Transport Studio */}
+      {activeTab === 'studio' && (
+        <div className="pt-8">
+          <SchedulingComponent />
+        </div>
+      )}
 
       {/* TAB 1: Interactive Solver */}
       {activeTab === 'tool' && (

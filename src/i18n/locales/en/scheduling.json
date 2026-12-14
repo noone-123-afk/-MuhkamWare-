@@ -1,0 +1,260 @@
+{
+  "toolTitle": "Production, Shift Scheduling & Internal Transport",
+  "toolSubtitle": "Quantitative industrial engineering workbench for Takt time, shift capacity, OEE, and internal material handling cost",
+  "headerPlatform": "MuhkamWare Platform",
+  "headerBadge": "Industrial Engineering & Operations Research",
+  "languageToggle": "العربية",
+  "darkMode": "Dark Mode",
+  "lightMode": "Light Mode",
+  "actions": {
+    "calculate": "Run Engineering Calculation",
+    "calculating": "Validating & Computing...",
+    "reset": "Reset Model",
+    "loadSample": "Load Sample Data",
+    "loadOeeCase": "Load OEE Benchmark Case",
+    "loadErrorCase": "Simulate Capacity Error (CHK-02)",
+    "confirmResetTitle": "Confirm Model Reset",
+    "confirmResetBody": "Restore all shift, production, quality, and internal transport inputs to the standard reference values?",
+    "confirm": "Yes, Reset",
+    "cancel": "Cancel",
+    "autoFix": "Apply Corrective Action",
+    "applyFixRule": "Auto-Fix"
+  },
+  "inputs": {
+    "sectionTitle": "Engineering System Inputs",
+    "sectionSubtitle": "Configure shift, production, quality, and material handling inputs with real-time physical validation",
+    "validField": "Valid input",
+    "invalidField": "Invalid or out-of-bounds value",
+    "groups": {
+      "shift": "1. Shift & Time Budget",
+      "production": "2. Production & Demand",
+      "quality": "3. Quality & Performance (OEE)",
+      "transport": "4. Internal Transport (Optional)"
+    },
+    "fields": {
+      "shiftDuration": "Gross Shift Duration",
+      "shiftDurationHelp": "Total shift length before scheduled breaks (max 24 hours / 1440 min)",
+      "timeUnit": "Time Unit",
+      "unitMin": "Minutes (min)",
+      "unitHr": "Hours (hr)",
+      "breaksMin": "Scheduled Breaks / Rest (min)",
+      "breaksMinHelp": "Deducted from gross shift duration to derive planned operating time",
+      "currency": "Unified Currency",
+      "demand": "Target Demand (units/shift)",
+      "demandHelp": "Required output units for the shift (must be strictly > 0)",
+      "setupTime": "Setup / Changeover Time (min)",
+      "setupTimeHelp": "Planned batch changeover and machine setup duration (SMED)",
+      "cycleTime": "Standard Cycle Time (min/unit)",
+      "cycleTimeHelp": "Engineered machine time required to process one unit",
+      "downtime": "Unplanned Downtime (min)",
+      "downtimeHelp": "Equipment breakdowns deducted alongside setup for Availability",
+      "totalProduced": "Total Units Produced (units)",
+      "totalProducedHelp": "Total actual output produced including defective units",
+      "defectiveUnits": "Defective / Scrap Units (units)",
+      "defectiveUnitsHelp": "Must be less than or equal to total produced units",
+      "enableTransport": "Enable Internal Material Handling Costing",
+      "transportDistance": "Route Distance (meters)",
+      "transportQuantity": "Quantity Moved (units)",
+      "costPerUnitDistance": "Distance Cost Rate",
+      "distanceCostUnit": "Distance Rate Basis",
+      "perMeter": "Per Meter",
+      "perKm": "Per Kilometer",
+      "batchCapacity": "Container / Batch Capacity (units/trip)",
+      "mheSpeedMPerMin": "MHE Speed (m/min)",
+      "trafficFactor": "Aisle Traffic Factor (≥ 1.0)"
+    },
+    "validation": {
+      "positiveRequired": "Must be strictly greater than zero.",
+      "nonNegativeRequired": "Must be a finite number ≥ 0.",
+      "breaksExceedShift": "Breaks cannot equal or exceed gross shift duration.",
+      "shiftExceedsDay": "Shift duration exceeds physical 24-hour cap (1440 min).",
+      "defectsExceedProduced": "Defective units cannot exceed total produced units.",
+      "integerRequired": "Value must be a whole integer.",
+      "trafficMinOne": "Traffic factor must be ≥ 1.0.",
+      "ok": "Within engineering bounds"
+    }
+  },
+  "chk": {
+    "title": "Engineering Self-Check Sheet (CHK Report)",
+    "expand": "Expand All Rules",
+    "collapse": "Collapse Details",
+    "passedSummary": "All CHK Rules Passed",
+    "warningSummary": "Critical Passed with Warnings",
+    "failedSummary": "Critical Failure — Execution Halted",
+    "criticalSection": "Critical Errors (Execution Blocked)",
+    "warningsSection": "Engineering Warnings (Advisory)",
+    "passedSection": "Passed Verification Rules",
+    "none": "No rules in this category.",
+    "priorityCritical": "Critical",
+    "priorityWarning": "Warning",
+    "statusPass": "PASS",
+    "statusFail": "FAIL",
+    "statusWarn": "WARN",
+    "rulesCountLabel": "rules passed",
+    "suggestedAction": "Suggested Corrective Action",
+    "canProceedNote": "Verification gate open: inputs satisfy physical and mathematical constraints.",
+    "blockedNote": "Calculation engine blocked until all critical errors above are resolved."
+  },
+  "outputs": {
+    "sectionTitle": "Engineering Outputs & Visual Analytics",
+    "emptyTitle": "Ready for Quantitative Analysis",
+    "emptyBody": "Configure shift, production, and quality parameters, then click Run Engineering Calculation or Load Sample Data.",
+    "blockedTitle": "Calculation Halted by Critical CHK Gate",
+    "blockedBody": "Current inputs violate physical or mathematical bounds. Resolve critical errors in the CHK Report above to unlock results and charts.",
+    "exportExcel": "Export Excel (.xlsx)",
+    "exportPDF": "Export PDF Report",
+    "cards": {
+      "taktTime": "Required Takt Time",
+      "taktUnit": "min / unit",
+      "netAvailable": "Net Available Time",
+      "utilization": "Capacity Utilization Rate",
+      "shiftOccupancy": "Total Shift Occupancy",
+      "oee": "Overall Equipment Effectiveness (OEE)",
+      "oeeNotProvided": "Provide actual output to compute OEE",
+      "shiftCapacity": "Effective Shift Capacity",
+      "capacityUnit": "units",
+      "wholeUnitsLabel": "Whole Deliverable Units",
+      "vsDemandLabel": "vs. Demand"
+    },
+    "transportSummary": {
+      "title": "Internal Material Handling Summary",
+      "trips": "Total Trips",
+      "totalDistance": "Total Distance",
+      "totalTime": "Total Transport Time",
+      "totalCost": "Total Transport Cost",
+      "costPerUnit": "Unit Handling Cost"
+    },
+    "charts": {
+      "oeeGaugeTitle": "OEE Gauge & Pillar Breakdown (A · P · Q)",
+      "capacityBarTitle": "Effective Shift Capacity vs. Required Demand",
+      "oeeAchieved": "Achieved OEE",
+      "oeeLoss": "Effectiveness Loss",
+      "availability": "Availability (A)",
+      "performance": "Performance (P)",
+      "quality": "Quality (Q)",
+      "effectiveCapacity": "Effective Capacity",
+      "wholeCapacity": "Whole Units Capacity",
+      "requiredDemand": "Required Demand",
+      "goodOutput": "Good Output",
+      "unitsLabel": "units",
+      "percentLabel": "%",
+      "minuteLabel": "min"
+    },
+    "recommendation": {
+      "title": "Engineering Recommendation",
+      "statusOptimal": "Optimal — Balanced Capacity",
+      "statusWarning": "Warning — Bottleneck or Efficiency Gap",
+      "statusFailure": "Critical Failure — Demand Shortfall"
+    },
+    "units": {
+      "min": "min",
+      "meters": "m",
+      "trips": "trips",
+      "units": "units"
+    }
+  },
+  "notices": {
+    "calculatedSuccess": "Engineering calculations completed and charts updated.",
+    "sampleLoaded": "Standard reference shift dataset loaded cleanly.",
+    "oeeCaseLoaded": "Comprehensive OEE & scheduling benchmark case loaded.",
+    "errorCaseLoaded": "Intentional capacity overflow scenario loaded to test CHK-SCH-02.",
+    "resetDone": "Model inputs restored to standard defaults.",
+    "excelExported": "Audited Excel workbook (.xlsx) exported successfully.",
+    "pdfExported": "Formatted engineering audit PDF report exported."
+  },
+  "chkRules": {
+    "CHK-SCH-01": {
+      "title": "Positive Demand, Shift Duration & Ideal Cycle Time",
+      "pass": "CHK-SCH-01 Passed: Demand, shift duration, and ideal cycle time are strictly positive within 24 hours.",
+      "fail": "CHK-SCH-01 Failed: Demand, shift duration (≤ 1440 min), and ideal cycle time must be strictly positive.",
+      "action": "Enter strictly positive values (> 0) for daily demand, shift duration (≤ 1440 min), and ideal cycle time."
+    },
+    "CHK-SCH-02": {
+      "title": "Shift Capacity & Time Budget Constraint",
+      "pass": "CHK-SCH-02 Passed: Required run, setup, and downtime fit cleanly within shift duration.",
+      "fail": "CHK-SCH-02 Failed: Total required time exceeds available shift duration.",
+      "action": "Reduce demand batch, cut setup time via SMED, or schedule overtime or an extra shift."
+    },
+    "CHK-SCH-03": {
+      "title": "OEE Component Bounds [0, 1] & Quality Consistency",
+      "pass": "CHK-SCH-03 Passed: All OEE pillars lie within [0, 1] and defective units ≤ total produced.",
+      "fail": "CHK-SCH-03 Failed: OEE component(s) out of [0, 1] or defective units exceed produced count.",
+      "action": "Verify Availability, Performance, and Quality bounds and ensure defective units ≤ total produced."
+    },
+    "CHK-SCH-04": {
+      "title": "Capacity Utilization & Demand Coverage (U ≤ 100%)",
+      "pass": "CHK-SCH-04 Passed: Planned capacity utilization is ≤ 100% and good output covers demand.",
+      "fail": "CHK-SCH-04 Warning: Planned capacity utilization exceeds 100% or good output falls short of demand.",
+      "action": "Add overtime, assign parallel equipment, or reduce scrap losses to satisfy daily demand."
+    },
+    "CHK-SCH-05": {
+      "title": "Setup Time Overhead Ratio (SMED ≤ 25%)",
+      "pass": "CHK-SCH-05 Passed: Setup overhead stays within the 25% SMED threshold.",
+      "fail": "CHK-SCH-05 Warning: Setup time consumes more than 25% of shift duration.",
+      "action": "Apply SMED quick-changeover practices or consolidate similar production batches."
+    },
+    "CHK-SCH-06": {
+      "title": "Numeric Completeness & Non-Negativity",
+      "pass": "CHK-SCH-06 Passed: All required and optional numeric inputs are finite and non-negative.",
+      "fail": "CHK-SCH-06 Failed: Missing, non-numeric, or negative input detected.",
+      "action": "Populate all required numeric fields with valid finite non-negative values."
+    },
+    "CHK-SCH-07": {
+      "title": "Internal Transport Distance & Speed Validity",
+      "pass": "CHK-SCH-07 Passed: All transport routes, MHE speed, and traffic factors are physically valid.",
+      "fail": "CHK-SCH-07 Failed: Route distance, quantity, batch capacity, or MHE speed violates physical bounds.",
+      "action": "Enter positive distances, container capacity ≥ 1, MHE speed > 0, and traffic factor ≥ 1.0."
+    },
+    "CHK-SCH-08": {
+      "title": "MHE Fleet Congestion & Speed Safety Guard",
+      "pass": "CHK-SCH-08 Passed: MHE fleet utilization is ≤ 85% and indoor speed meets safety guidelines.",
+      "fail": "CHK-SCH-08 Warning: MHE fleet utilization exceeds 85% or speed exceeds 200 m/min safety cap.",
+      "action": "Add handling vehicles, enlarge container batch size, or cap indoor speed at ≤ 200 m/min."
+    },
+    "CHK-SCH-09": {
+      "title": "Shift Unit Confusion & Fatigue Ceiling Guard",
+      "pass": "CHK-SCH-09 Passed: Shift duration aligns with standard industrial bounds (60–720 min).",
+      "fail": "CHK-SCH-09 Warning: Shift duration looks entered in hours (< 60 min) or exceeds 12 hours (720 min).",
+      "action": "Multiply hours by 60 to enter minutes or split workload across multiple shifts."
+    },
+    "CHK-SCH-10": {
+      "title": "OEE Performance Standard Realism (P ≤ 105%)",
+      "pass": "CHK-SCH-10 Passed: Computed performance ratio matches engineered standard cycle times.",
+      "fail": "CHK-SCH-10 Warning: Computed performance exceeds 105%, indicating an inflated ideal cycle time.",
+      "action": "Re-benchmark the Time Study so idealCycleTime matches rated equipment speed."
+    },
+    "CHK-SCH-11": {
+      "title": "Discrete Resource & Unit Integer Integrity",
+      "pass": "CHK-SCH-11 Passed: Equipment counts, batch capacities, and defect counts are whole integers.",
+      "fail": "CHK-SCH-11 Failed: Fractional values are invalid for discrete resources or unit counts.",
+      "action": "Provide whole integer values for MHE counts, batch capacity, produced/defective units, and staff caps."
+    },
+    "CHK-SCH-12": {
+      "title": "7-Day Shift Roster Feasibility & Lower Bound",
+      "pass": "CHK-SCH-12 Passed: Theoretical minimum headcount fits within the staffing cap.",
+      "fail": "CHK-SCH-12 Failed: Staffing cap is below mathematical lower bound or weekly array is malformed.",
+      "action": "Increase maxStaff cap to at least the theoretical minimum or level peak daily demand."
+    }
+  },
+  "errors": {
+    "invalidPositiveInput": "Value must be a finite number strictly greater than zero.",
+    "invalidNonNegativeInput": "Value must be a finite non-negative number (≥ 0).",
+    "demandExceedsShiftCapacity": "Required demand exceeds maximum shift capacity even ignoring setup time.",
+    "setupExhaustsShift": "Combined setup and downtime equals or exceeds planned shift duration.",
+    "defectiveExceedsProduced": "Defective units cannot exceed total actual produced output.",
+    "oeeComponentOutOfBounds": "Availability and Quality must lie within [0, 1] and Performance within [0, 1.5].",
+    "oeeOutputExceedsOneHundred": "Output CHK failure: Computed OEE exceeds 100%.",
+    "invalidHoursPerWorkday": "Standard workday length (hoursPerWorkday) must be strictly positive.",
+    "unexpectedEngineError": "Unexpected error encountered inside the scheduling engine."
+  },
+  "recommendations": {
+    "utilizationOverloaded": "Capacity utilization exceeds 100%; schedule overtime, an extra shift, or split across a parallel line.",
+    "utilizationNearBottleneck": "Capacity utilization is high (≥ 85%) near bottleneck threshold; apply SMED changeover reduction or safety buffer.",
+    "utilizationBalanced": "Capacity utilization is well balanced (< 85%) with positive slack time remaining.",
+    "setupOverheadHigh": "Setup consumes more than 25% of shift time; deploy SMED quick-changeover techniques.",
+    "oeeCriticalLow": "OEE is critically low (< 65%); investigate unplanned stops, speed losses, and scrap rates immediately.",
+    "oeeModerate": "OEE is moderate (65%–85%) with optimization headroom toward the 85% world-class benchmark.",
+    "oeeWorldClass": "World-class equipment effectiveness achieved (OEE ≥ 85%).",
+    "transportCostRecorded": "Internal material handling cost, trips, and transit duration incorporated into shift KPIs."
+  }
+}
