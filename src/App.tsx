@@ -14,10 +14,13 @@ import {
   Calculator,
   Compass,
   Factory,
+  GraduationCap,
   ShieldCheck,
   TrendingUp,
   Users,
 } from 'lucide-react';
+import { AcademySubSpecialtyPage } from './components/AcademySubSpecialtyPage';
+import { AcademyView } from './components/AcademyView';
 import { AppliedCapstoneView } from './components/AppliedCapstoneView';
 import { AuditMethodologyView } from './components/AuditMethodologyView';
 import { BrandLogo } from './components/BrandLogo';
@@ -127,6 +130,14 @@ const HomeView: React.FC = () => {
             >
               <ShieldCheck className="w-4 h-4 text-[#9E7823]" />
               <span>{t.home.heroAuditCta}</span>
+            </Link>
+
+            <Link
+              to={localizedPath('/academy')}
+              className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold text-[#137333] bg-[#E6F4EA] border border-[#B7DFC3] hover:border-[#137333] transition-colors duration-150 whitespace-nowrap shrink-0"
+            >
+              <GraduationCap className="w-4 h-4 text-[#137333]" />
+              <span>{isAr ? 'الأكاديمية المرجعية (24 تخصصاً)' : 'Reference Academy (24 Guides)'}</span>
             </Link>
           </div>
 
@@ -697,6 +708,8 @@ const LocalizedShell: React.FC = () => {
       <main className="flex-1">
         <Routes>
           <Route index element={<HomeView />} />
+          <Route path="academy" element={<AcademyView />} />
+          <Route path="academy/:branchSlug/:subSlug" element={<AcademySubSpecialtyPage />} />
           <Route path="methodology" element={<AuditMethodologyView />} />
           <Route
             path="departments/industrial-engineering/operations-research"
@@ -741,6 +754,14 @@ const LocalizedShell: React.FC = () => {
           <Route
             path="departments/industrial-engineering/calculators/eoq"
             element={<IndustrialCalculators initialCalculator="eoq" standalone />}
+          />
+          <Route
+            path="departments/industrial-engineering/calculators/break-even"
+            element={<IndustrialCalculators initialCalculator="break-even" standalone />}
+          />
+          <Route
+            path="departments/industrial-engineering/calculators/time-study"
+            element={<IndustrialCalculators initialCalculator="time-study" standalone />}
           />
           <Route
             path="departments/industrial-engineering/calculators/oee"

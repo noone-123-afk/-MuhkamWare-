@@ -23,10 +23,14 @@ import { SpcCapabilityCalculator } from './SpcCapabilityCalculator';
 import { AssemblyLineBalancingView } from './AssemblyLineBalancingView';
 import { AuditReportExportButton } from './AuditReportExportButton';
 import { MonteCarloBatchSimulator } from './MonteCarloBatchSimulator';
+import { BreakEvenCalculator } from './BreakEvenCalculator';
+import { TimeStudyCalculator } from './TimeStudyCalculator';
 
 export type IndustrialCalculatorTab =
   | 'all'
   | 'eoq'
+  | 'break-even'
+  | 'time-study'
   | 'oee'
   | 'mtbf'
   | 'npv'
@@ -1969,6 +1973,28 @@ export const CALCULATOR_ROUTE_META: Record<
     shortRoutePath: '/departments/industrial-engineering/calculators/monte-carlo-batch',
     templateId: 'monte-carlo-sim',
   },
+  'break-even': {
+    subCode: '1.2.2',
+    axisTitleAr: 'المرحلة 1 · محاسبة التكاليف والتحليل المالي الصناعي',
+    axisTitleEn: 'Phase 1 · Cost Accounting & Industrial CVP Economics',
+    subTitleAr: '1.2.2 حاسبة نقطة التعادل (Break-Even Point & CVP)',
+    subTitleEn: '1.2.2 Break-Even Point, Contribution Margin & Safety Buffer',
+    routePath:
+      '/departments/industrial-engineering/calculators/break-even',
+    shortRoutePath: '/departments/industrial-engineering/calculators/break-even',
+    templateId: 'breakeven-cvp',
+  },
+  'time-study': {
+    subCode: '2.4.1',
+    axisTitleAr: 'المرحلة 1 · هندسة العوامل البشرية ودراسة العمل',
+    axisTitleEn: 'Phase 1 · Ergonomics & Work Measurement Standards',
+    subTitleAr: '2.4.1 حاسبة دراسة الزمن والزمن القياسي (Time & Motion Study)',
+    subTitleEn: '2.4.1 Stopwatch Time Study, Pace Rating & Standard Time',
+    routePath:
+      '/departments/industrial-engineering/calculators/time-study',
+    shortRoutePath: '/departments/industrial-engineering/calculators/time-study',
+    templateId: 'work-study-standard-time',
+  },
 };
 
 export const IndustrialCalculators: React.FC<IndustrialCalculatorsProps> = ({
@@ -2001,6 +2027,8 @@ export const IndustrialCalculators: React.FC<IndustrialCalculatorsProps> = ({
   };
 
   const showEoq = activeTab === 'all' || activeTab === 'eoq';
+  const showBreakEven = activeTab === 'all' || activeTab === 'break-even';
+  const showTimeStudy = activeTab === 'all' || activeTab === 'time-study';
   const showOee = activeTab === 'all' || activeTab === 'oee';
   const showMtbf = activeTab === 'all' || activeTab === 'mtbf';
   const showNpv = activeTab === 'all' || activeTab === 'npv';
@@ -2092,13 +2120,25 @@ export const IndustrialCalculators: React.FC<IndustrialCalculatorsProps> = ({
             [
               {
                 id: 'all',
-                label: isAr ? 'جميع الحاسبات (8)' : 'All Calculators (8)',
+                label: isAr ? 'جميع الحاسبات (10)' : 'All Calculators (10)',
               },
               {
                 id: 'eoq',
                 label: isAr
                   ? '3.1 EOQ ومخزون الأمان'
                   : '3.1 EOQ & Safety Stock',
+              },
+              {
+                id: 'break-even',
+                label: isAr
+                  ? '★ نقطة التعادل Break-Even'
+                  : '★ Break-Even & CVP',
+              },
+              {
+                id: 'time-study',
+                label: isAr
+                  ? '★ دراسة الزمن والقياسي'
+                  : '★ Time Study & Std Time',
               },
               {
                 id: 'monte-carlo-batch',
@@ -2241,12 +2281,34 @@ export const IndustrialCalculators: React.FC<IndustrialCalculatorsProps> = ({
             <span>{isAr ? 'محاكاة الدفعات' : 'Batch Monte Carlo'}</span>
             <ExternalLink className="w-3 h-3" />
           </Link>
+          <span aria-hidden="true" className="text-[#CBD5E1]">
+            ·
+          </span>
+          <Link
+            to={localizedPath(CALCULATOR_ROUTE_META['break-even'].shortRoutePath)}
+            className="inline-flex items-center gap-1 font-semibold text-[#137333] hover:underline whitespace-nowrap"
+          >
+            <span>{isAr ? 'نقطة التعادل' : 'Break-Even'}</span>
+            <ExternalLink className="w-3 h-3" />
+          </Link>
+          <span aria-hidden="true" className="text-[#CBD5E1]">
+            ·
+          </span>
+          <Link
+            to={localizedPath(CALCULATOR_ROUTE_META['time-study'].shortRoutePath)}
+            className="inline-flex items-center gap-1 font-semibold text-[#137333] hover:underline whitespace-nowrap"
+          >
+            <span>{isAr ? 'دراسة الزمن' : 'Time Study'}</span>
+            <ExternalLink className="w-3 h-3" />
+          </Link>
         </div>
       </div>
 
       {/* Calculator Panels */}
       <div className="space-y-6">
         {showEoq && <EoqCalculatorPanel isAr={isAr} />}
+        {showBreakEven && <BreakEvenCalculator />}
+        {showTimeStudy && <TimeStudyCalculator />}
         {showMonteCarloBatch && <MonteCarloBatchSimulator />}
         {showOee && <OeeCalculatorPanel isAr={isAr} />}
         {showLineBalancing && <AssemblyLineBalancingView />}

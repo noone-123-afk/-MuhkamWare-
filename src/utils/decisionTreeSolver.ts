@@ -218,6 +218,44 @@ export const LAUNCH_3X3_MATRIX_EN: PayoffMatrixInput = {
   ],
 };
 
+export const PHARMA_EXPANSION_MATRIX_AR: PayoffMatrixInput = {
+  decisionLabel: 'قرار توسعة خط إنتاج في مصنع أدوية (دراسة الحالة)',
+  alternatives: [
+    { name: 'خط تعقيم عالي الطاقة (توسعة كبرى)', upfrontCost: 120000 },
+    { name: 'خط تعبئة معياري مرن (توسعة متدرجة)', upfrontCost: 60000 },
+    { name: 'التصنيع التعاقدي الخارجي (CMO)', upfrontCost: 10000 },
+  ],
+  states: [
+    { name: 'طلب دوائي مرتفع واعتماد تصدير', probability: 0.45 },
+    { name: 'نمو سوقي مستقر', probability: 0.35 },
+    { name: 'تباطؤ وتشديد تنظيمي', probability: 0.2 },
+  ],
+  payoffs: [
+    [820000, 390000, -160000],
+    [480000, 360000, 120000],
+    [290000, 230000, 160000],
+  ],
+};
+
+export const PHARMA_EXPANSION_MATRIX_EN: PayoffMatrixInput = {
+  decisionLabel: 'Pharmaceutical Production Line Expansion (Case Study)',
+  alternatives: [
+    { name: 'High-Capacity Sterile Line (Full Expansion)', upfrontCost: 120000 },
+    { name: 'Modular Flexible Packaging Line', upfrontCost: 60000 },
+    { name: 'Contract Manufacturing Organization (CMO)', upfrontCost: 10000 },
+  ],
+  states: [
+    { name: 'High Demand & Export Approval', probability: 0.45 },
+    { name: 'Stable Domestic Growth', probability: 0.35 },
+    { name: 'Regulatory Tightening & Slowdown', probability: 0.2 },
+  ],
+  payoffs: [
+    [820000, 390000, -160000],
+    [480000, 360000, 120000],
+    [290000, 230000, 160000],
+  ],
+};
+
 export const SEQUENTIAL_TREE_PRESET_AR: DecisionTreeNode = {
   id: 'n-root',
   type: 'decision',
@@ -2707,6 +2745,369 @@ export function runDecisionMonteCarloSimulation(params: {
     maxSample: Number(maxSample.toFixed(0)),
   };
 }
+
+// =====================================================================
+// UNIT 1 ADDITION: OPPORTUNITY LOSS / REGRET MATRIX (EOL & MINIMAX REGRET)
+// =====================================================================
+
+export interface RegretMatrixAlternativeRow {
+  altIndex: number;
+  altLabel: string;
+  emv: number;
+  /** Net payoff under each state of nature */
+  netPayoffs: number[];
+  /** Opportunity loss (regret) under each state = max_i(Net_ij) - Net_ij */
+  regrets: number[];
+  /** Expected Opportunity Loss = sum_j(P_j * Regret_ij) */
+  eol: number;
+  /** Maximum regret across all states (Minimax Regret criterion) */
+  maxRegret: number;
+  isMinEol: boolean;
+  isMinimaxRegret: boolean;
+}
+
+export interface RegretMatrixAnalysis {
+  valid: boolean;
+  stateLabels: string[];
+  probabilities: number[];
+  bestNetPerState: number[];
+  bestAltPerState: string[];
+  rows: RegretMatrixAlternativeRow[];
+  minEol: number;
+  minEolAltLabel: string;
+  minimaxRegret: number;
+  minimaxRegretAltLabel: string;
+  emvStar: number;
+  eppi: number;
+  evpi: number;
+  /** Mathematical identity check |min(EOL) - EVPI| (expected <= 0.01) */
+  evpiParityDiff: number;
+}
+
+/**
+ * Computes the Opportunity Loss / Regret Matrix, Expected Opportunity Loss (EOL),
+ * and Minimax Regret from a PayoffMatrixInput using Decimal.js precision.
+ * Satisfies the fundamental identity: min_i EOL(A_i) === EVPI.
+ */
+export function computeRegretOpportunityLoss(
+  matrix: PayoffMatrixInput
+): RegretMatrixAnalysis {
+  const empty: RegretMatrixAnalysis = {
+    valid: false,
+    stateLabels: [],
+    probabilities: [],
+    bestNetPerState: [],
+    bestAltPerState: [],
+    rows: [],
+    minEol: 0,
+    minEolAltLabel: '',
+    minimaxRegret: 0,
+    minimaxRegretAltLabel: '',
+    emvStar: 0,
+    eppi: 0,
+    evpi: 0,
+    evpiParityDiff: 0,
+  };
+
+  if (matrix.alternatives.length < 1 || matrix.states.length < 1) return empty;
+
+  const probInvalid = matrix.states.some(
+    (s) => !Number.isFinite(s.probability) || s.probability < 0 || s.probability > 1
+  );
+  const probSumDec = matrix.states.reduce(
+    (acc, s) => acc.plus(Number.isFinite(s.probability) ? s.probability : 0),
+    new Decimal(0)
+  );
+  if (probInvalid || probSumDec.minus(1).abs().gt(0.001)) return empty;
+
+  const numA = matrix.alternatives.length;
+  const numS = matrix.states.length;
+
+  // Net payoff matrix [aIdx][sIdx] = grossPayoff - |upfrontCost|
+  const netGrid: Decimal[][] = [];
+  for (let i = 0; i < numA; i++) {
+    const cost = Math.abs(
+      Number.isFinite(matrix.alternatives[i].upfrontCost)
+        ? matrix.alternatives[i].upfrontCost
+        : 0
+    );
+    const row: Decimal[] = [];
+    for (let j = 0; j < numS; j++) {
+      const raw = matrix.payoffs[i]?.[j];
+      if (!Number.isFinite(raw)) return empty;
+      row.push(new Decimal(raw).minus(cost));
+    }
+    netGrid.push(row);
+  }
+
+  // Best net payoff & best alternative per state
+  const bestNetPerStateDec: Decimal[] = [];
+  const bestAltPerState: string[] = [];
+  for (let j = 0; j < numS; j++) {
+    let bestVal = netGrid[0][j];
+    let bestIdx = 0;
+    for (let i = 1; i < numA; i++) {
+      if (netGrid[i][j].gt(bestVal)) {
+        bestVal = netGrid[i][j];
+        bestIdx = i;
+      }
+    }
+    bestNetPerStateDec.push(bestVal);
+    bestAltPerState.push(matrix.alternatives[bestIdx].name);
+  }
+
+  // Compute EPPI = sum(P_j * bestNetPerState_j)
+  const eppiDec = matrix.states.reduce(
+    (acc, st, j) => acc.plus(new Decimal(st.probability).times(bestNetPerStateDec[j])),
+    new Decimal(0)
+  );
+
+  // Per alternative: EMV, Regrets, EOL, MaxRegret
+  let minEolDec = new Decimal(Infinity);
+  let minEolIdx = 0;
+  let minimaxRegretDec = new Decimal(Infinity);
+  let minimaxIdx = 0;
+  let emvStarDec = new Decimal(-Infinity);
+
+  const prelimRows = matrix.alternatives.map((alt, i) => {
+    let emvDec = new Decimal(0);
+    let eolDec = new Decimal(0);
+    let maxRegDec = new Decimal(0);
+    const netPayoffs: number[] = [];
+    const regrets: number[] = [];
+
+    for (let j = 0; j < numS; j++) {
+      const pDec = new Decimal(matrix.states[j].probability);
+      const netDec = netGrid[i][j];
+      const regDec = Decimal.max(0, bestNetPerStateDec[j].minus(netDec));
+
+      emvDec = emvDec.plus(pDec.times(netDec));
+      eolDec = eolDec.plus(pDec.times(regDec));
+      if (regDec.gt(maxRegDec)) maxRegDec = regDec;
+
+      netPayoffs.push(cleanZero(netDec.toNumber()));
+      regrets.push(cleanZero(regDec.toNumber()));
+    }
+
+    if (emvDec.gt(emvStarDec)) emvStarDec = emvDec;
+    if (eolDec.lt(minEolDec)) {
+      minEolDec = eolDec;
+      minEolIdx = i;
+    }
+    if (maxRegDec.lt(minimaxRegretDec)) {
+      minimaxRegretDec = maxRegDec;
+      minimaxIdx = i;
+    }
+
+    return {
+      altIndex: i,
+      altLabel: alt.name,
+      emv: cleanZero(emvDec.toNumber()),
+      netPayoffs,
+      regrets,
+      eol: cleanZero(eolDec.toNumber()),
+      maxRegret: cleanZero(maxRegDec.toNumber()),
+    };
+  });
+
+  const evpiDec = Decimal.max(0, eppiDec.minus(emvStarDec));
+  const parityDiff = minEolDec.minus(evpiDec).abs().toDecimalPlaces(6).toNumber();
+
+  const rows: RegretMatrixAlternativeRow[] = prelimRows.map((r, i) => ({
+    ...r,
+    isMinEol: i === minEolIdx,
+    isMinimaxRegret: i === minimaxIdx,
+  }));
+
+  return {
+    valid: true,
+    stateLabels: matrix.states.map((s) => s.name),
+    probabilities: matrix.states.map((s) => s.probability),
+    bestNetPerState: bestNetPerStateDec.map((d) => cleanZero(d.toNumber())),
+    bestAltPerState,
+    rows,
+    minEol: cleanZero(minEolDec.toNumber()),
+    minEolAltLabel: matrix.alternatives[minEolIdx]?.name ?? '',
+    minimaxRegret: cleanZero(minimaxRegretDec.toNumber()),
+    minimaxRegretAltLabel: matrix.alternatives[minimaxIdx]?.name ?? '',
+    emvStar: cleanZero(emvStarDec.toNumber()),
+    eppi: cleanZero(eppiDec.toNumber()),
+    evpi: cleanZero(evpiDec.toNumber()),
+    evpiParityDiff: parityDiff,
+  };
+}
+
+// =====================================================================
+// UNIT 1 ADDITION: DECISION CRITERIA UNDER UNCERTAINTY
+// (MAXIMAX, MAXIMIN, LAPLACE, HURWICZ)
+// =====================================================================
+
+export interface UncertaintyCriterionRow {
+  altIndex: number;
+  altLabel: string;
+  netPayoffs: number[];
+  maxPayoff: number;
+  minPayoff: number;
+  laplaceAvg: number;
+  hurwiczValue: number;
+  isMaximax: boolean;
+  isMaximin: boolean;
+  isLaplace: boolean;
+  isHurwicz: boolean;
+}
+
+export interface UncertaintyCriterionWinner {
+  altIndex: number;
+  altLabel: string;
+  value: number;
+}
+
+export interface UncertaintyCriteriaAnalysis {
+  valid: boolean;
+  alpha: number;
+  stateLabels: string[];
+  rows: UncertaintyCriterionRow[];
+  maximax: UncertaintyCriterionWinner;
+  maximin: UncertaintyCriterionWinner;
+  laplace: UncertaintyCriterionWinner;
+  hurwicz: UncertaintyCriterionWinner;
+}
+
+/**
+ * Computes classical non-probabilistic decision criteria under uncertainty:
+ * Maximax (optimistic), Maximin (Wald conservative), Laplace (equal likelihood),
+ * and Hurwicz (realism index alpha in [0, 1]).
+ */
+export function computeUncertaintyCriteria(
+  matrix: PayoffMatrixInput,
+  hurwiczAlpha = 0.6
+): UncertaintyCriteriaAnalysis {
+  const safeAlpha = Number.isFinite(hurwiczAlpha)
+    ? Math.min(1, Math.max(0, hurwiczAlpha))
+    : 0.6;
+  const emptyWinner: UncertaintyCriterionWinner = { altIndex: -1, altLabel: '', value: 0 };
+  const empty: UncertaintyCriteriaAnalysis = {
+    valid: false,
+    alpha: safeAlpha,
+    stateLabels: [],
+    rows: [],
+    maximax: emptyWinner,
+    maximin: emptyWinner,
+    laplace: emptyWinner,
+    hurwicz: emptyWinner,
+  };
+
+  if (matrix.alternatives.length < 1 || matrix.states.length < 1) return empty;
+
+  const numA = matrix.alternatives.length;
+  const numS = matrix.states.length;
+  const alphaDec = new Decimal(safeAlpha);
+  const oneMinusAlphaDec = new Decimal(1).minus(alphaDec);
+
+  let maximaxVal = new Decimal(-Infinity);
+  let maximaxIdx = 0;
+  let maximinVal = new Decimal(-Infinity);
+  let maximinIdx = 0;
+  let laplaceVal = new Decimal(-Infinity);
+  let laplaceIdx = 0;
+  let hurwiczVal = new Decimal(-Infinity);
+  let hurwiczIdx = 0;
+
+  const prelim: Omit<
+    UncertaintyCriterionRow,
+    'isMaximax' | 'isMaximin' | 'isLaplace' | 'isHurwicz'
+  >[] = [];
+
+  for (let i = 0; i < numA; i++) {
+    const cost = Math.abs(
+      Number.isFinite(matrix.alternatives[i].upfrontCost)
+        ? matrix.alternatives[i].upfrontCost
+        : 0
+    );
+    const netsDec: Decimal[] = [];
+    for (let j = 0; j < numS; j++) {
+      const raw = matrix.payoffs[i]?.[j];
+      if (!Number.isFinite(raw)) return empty;
+      netsDec.push(new Decimal(raw).minus(cost));
+    }
+
+    let rowMax = netsDec[0];
+    let rowMin = netsDec[0];
+    let rowSum = new Decimal(0);
+    for (const v of netsDec) {
+      if (v.gt(rowMax)) rowMax = v;
+      if (v.lt(rowMin)) rowMin = v;
+      rowSum = rowSum.plus(v);
+    }
+
+    const rowLaplace = rowSum.div(numS);
+    const rowHurwicz = alphaDec.times(rowMax).plus(oneMinusAlphaDec.times(rowMin));
+
+    if (rowMax.gt(maximaxVal)) {
+      maximaxVal = rowMax;
+      maximaxIdx = i;
+    }
+    if (rowMin.gt(maximinVal)) {
+      maximinVal = rowMin;
+      maximinIdx = i;
+    }
+    if (rowLaplace.gt(laplaceVal)) {
+      laplaceVal = rowLaplace;
+      laplaceIdx = i;
+    }
+    if (rowHurwicz.gt(hurwiczVal)) {
+      hurwiczVal = rowHurwicz;
+      hurwiczIdx = i;
+    }
+
+    prelim.push({
+      altIndex: i,
+      altLabel: matrix.alternatives[i].name,
+      netPayoffs: netsDec.map((d) => cleanZero(d.toNumber())),
+      maxPayoff: cleanZero(rowMax.toNumber()),
+      minPayoff: cleanZero(rowMin.toNumber()),
+      laplaceAvg: cleanZero(rowLaplace.toDecimalPlaces(2).toNumber()),
+      hurwiczValue: cleanZero(rowHurwicz.toDecimalPlaces(2).toNumber()),
+    });
+  }
+
+  const rows: UncertaintyCriterionRow[] = prelim.map((r, i) => ({
+    ...r,
+    isMaximax: i === maximaxIdx,
+    isMaximin: i === maximinIdx,
+    isLaplace: i === laplaceIdx,
+    isHurwicz: i === hurwiczIdx,
+  }));
+
+  return {
+    valid: true,
+    alpha: safeAlpha,
+    stateLabels: matrix.states.map((s) => s.name),
+    rows,
+    maximax: {
+      altIndex: maximaxIdx,
+      altLabel: matrix.alternatives[maximaxIdx]?.name ?? '',
+      value: cleanZero(maximaxVal.toNumber()),
+    },
+    maximin: {
+      altIndex: maximinIdx,
+      altLabel: matrix.alternatives[maximinIdx]?.name ?? '',
+      value: cleanZero(maximinVal.toNumber()),
+    },
+    laplace: {
+      altIndex: laplaceIdx,
+      altLabel: matrix.alternatives[laplaceIdx]?.name ?? '',
+      value: cleanZero(laplaceVal.toDecimalPlaces(2).toNumber()),
+    },
+    hurwicz: {
+      altIndex: hurwiczIdx,
+      altLabel: matrix.alternatives[hurwiczIdx]?.name ?? '',
+      value: cleanZero(hurwiczVal.toDecimalPlaces(2).toNumber()),
+    },
+  };
+}
+
+
 
 
 

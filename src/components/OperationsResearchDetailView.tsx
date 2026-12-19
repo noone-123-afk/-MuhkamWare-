@@ -26,6 +26,13 @@ import {
 } from '../data/operationsResearchDetail';
 import { IE_AXES } from '../data/industrialEngineering';
 import { LatexMath } from './LatexMath';
+import { BreakEvenCalculator } from './BreakEvenCalculator';
+import { Unit1LinearProgrammingQuickLab } from './Unit1LinearProgrammingQuickLab';
+import { Unit1QueuingQuickLab } from './Unit1QueuingQuickLab';
+import {
+  Unit1ProfessionalGuidelinesSection,
+  Unit1RoadmapAndTheorySection,
+} from './Unit1OperationsResearchGuide';
 
 type SectionTab = 'all' | 'sectors' | 'optimization' | 'simulation' | 'risk' | 'roadmap';
 
@@ -322,6 +329,49 @@ export const OperationsResearchDetailView: React.FC = () => {
           {t.orDetail.pageSubtitle}
         </p>
       </section>
+
+      {/* Unit 1: Operations Research & Decision Making Theoretical Overview + 3 Core Tools */}
+      <Unit1RoadmapAndTheorySection activeTool="overview" defaultConceptsExpanded={true} />
+
+      {/* Unit 1 Embedded Interactive Calculators Suite */}
+      <div className="my-8 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-[#FAF9F6] border border-[#E3E0D8] px-5 py-3.5">
+          <div>
+            <p className="text-[11px] font-semibold text-[#9E7823]">
+              {lang === 'ar' ? 'المختبرات التفاعلية الفورية — الوحدة الأولى' : 'Unit 01 Interactive Calculators Suite'}
+            </p>
+            <h2 className="text-sm sm:text-base font-bold text-[#122D4A]">
+              {lang === 'ar'
+                ? 'حاسبة نقطة التعادل · حاسبة البرمجة الخطية (Simplex) · حاسبة نظرية الطوابير (M/M/1 & M/M/c)'
+                : 'Break-Even CVP · Linear Programming Simplex · Queuing Theory Analyzer'}
+            </h2>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <a
+              href="#unit1-lp-lab"
+              className="px-3 py-1.5 bg-white border border-[#E3E0D8] text-[#122D4A] font-semibold hover:border-[#122D4A]"
+            >
+              {lang === 'ar' ? 'البرمجة الخطية' : 'Linear Programming'}
+            </a>
+            <a
+              href="#unit1-queueing-lab"
+              className="px-3 py-1.5 bg-white border border-[#E3E0D8] text-[#122D4A] font-semibold hover:border-[#122D4A]"
+            >
+              {lang === 'ar' ? 'نظرية الطوابير' : 'Queuing Theory'}
+            </a>
+            <Link
+              to={localizedPath('/departments/industrial-engineering/operations-research/decision-tree-evpi')}
+              className="px-3 py-1.5 bg-[#122D4A] text-white font-semibold hover:bg-[#0D2136]"
+            >
+              {lang === 'ar' ? 'شجرة القرارات EVPI' : 'Decision Tree EVPI'}
+            </Link>
+          </div>
+        </div>
+
+        <BreakEvenCalculator />
+        <Unit1LinearProgrammingQuickLab />
+        <Unit1QueuingQuickLab />
+      </div>
 
       {/* Specialist Role, Daily Tasks, Work Environment & Certifications */}
       {(() => {
@@ -1079,6 +1129,9 @@ export const OperationsResearchDetailView: React.FC = () => {
           </section>
         )}
       </div>
+
+      {/* Step 4: Professional Usage Guidelines */}
+      <Unit1ProfessionalGuidelinesSection />
     </div>
   );
 };

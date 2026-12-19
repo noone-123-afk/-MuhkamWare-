@@ -36,7 +36,25 @@ function styleInputCell(cell: ExcelJS.Cell, fontName: string, numFmt?: string) {
   cell.font = { name: fontName, size: 10, bold: true, color: { argb: '0B5394' } };
   cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: INPUT_BG } };
   cell.border = thinBorder;
+  cell.protection = { locked: false };
   if (numFmt) cell.numFmt = numFmt;
+}
+
+async function applyPartialSheetProtection(ws: ExcelJS.Worksheet): Promise<void> {
+  await ws.protect('MuhkamWare2026', {
+    selectLockedCells: true,
+    selectUnlockedCells: true,
+    formatCells: false,
+    formatColumns: false,
+    formatRows: false,
+    insertColumns: false,
+    insertRows: false,
+    insertHyperlinks: false,
+    deleteColumns: false,
+    deleteRows: false,
+    sort: false,
+    autoFilter: false,
+  });
 }
 
 function styleFormulaCell(cell: ExcelJS.Cell, fontName: string, numFmt?: string, highlight = false) {
@@ -279,6 +297,114 @@ function populateSpecificModelSheet(
       return {
         checkLabel: isAr ? 'مدخلات S وO وD بين 1 و10' : 'S, O, D ratings within 1-10',
         checkFormula: 'IF(AND(B3<=10,C3<=10,D3<=10),"PASS","CHECK")',
+      };
+    }
+
+    case 'breakeven': {
+      const h = ws.addRow(
+        isAr ? ['المعامل المالي', 'القيمة', 'الوحدة / الوصف'] : ['Cost-Volume Parameter', 'Value', 'Unit / Notes']
+      );
+      styleHeaderRow(h, fontName);
+      const beInputs: [string, number, string][] = isAr
+        ? [
+            ['التكاليف الثابتة الإجمالية (FC)', 24000, 'عملة / فترة'],
+            ['التكلفة المتغيرة للوحدة (VC)', 18, 'عملة / وحدة'],
+            ['سعر بيع الوحدة (P)', 30, 'عملة / وحدة'],
+            ['حجم المبيعات المتوقع (Q)', 2800, 'وحدة'],
+            ['الربح المستهدف (اختياري)', 12000, 'عملة'],
+          ]
+        : [
+            ['Total Fixed Costs (FC)', 24000, 'currency / period'],
+            ['Variable Cost per Unit (VC)', 18, 'currency / unit'],
+            ['Selling Price per Unit (P)', 30, 'currency / unit'],
+            ['Expected Sales Volume (Q)', 2800, 'units'],
+            ['Target Operating Profit', 12000, 'currency'],
+          ];
+      beInputs.forEach(([label, val, unit]) => {
+        const r = ws.addRow([label, val, unit]);
+        styleInputCell(r.getCell(2), fontName, '#,##0.##');
+      });
+
+      ws.addRow([]);
+      const oh = ws.addRow(isAr ? ['المؤشر المالي', 'القيمة المحسوبة', 'التفسير'] : ['Break-Even Metric', 'Computed Value', 'Formula Note']);
+      styleHeaderRow(oh, fontName);
+      const beOutputs: [string, string, string, boolean][] = [
+        [isAr ? 'هامش المساهمة للوحدة (CM = P - VC)' : 'Unit Contribution Margin (P - VC)', 'B5-B4', '#,##0.00', false],
+        [isAr ? 'نسبة هامش المساهمة (CMR)' : 'Contribution Margin Ratio (CMR)', 'B10/B5', '0.0%', false],
+        [isAr ? 'نقطة التعادل بالوحدات (BEP Units)' : 'Break-Even Point (Units)', 'IF(B10>0,B3/B10,0)', '#,##0.0', true],
+        [isAr ? 'نقطة التعادل بالمبيعات (BEP Revenue)' : 'Break-Even Revenue', 'B12*B5', '#,##0.00', true],
+        [isAr ? 'صافي الربح / الخسارة عند Q' : 'Operating Profit at Volume Q', '(B10*B6)-B3', '#,##0.00', false],
+        [isAr ? 'هامش الأمان (%)' : 'Margin of Safety (%)', 'IF(B6>0,(B6-B12)/B6,0)', '0.0%', false],
+        [isAr ? 'الكمية المطلوبة للربح المستهدف' : 'Units Needed for Target Profit', 'IF(B10>0,(B3+B7)/B10,0)', '#,##0.0', true],
+      ];
+      beOutputs.forEach(([label, formula, fmt, hi]) => {
+        const r = ws.addRow([label, { formula }, `=${formula}`]);
+        styleFormulaCell(r.getCell(2), fontName, fmt, hi);
+      });
+      return {
+        checkLabel: isAr ? 'التحقق من إيجابية هامش المساهمة (P > VC)' : 'Selling Price strictly exceeds Variable Cost (P > VC)',
+        checkFormula: 'IF(B5>B4,"PASS","CHECK")',
+      };
+    }
+
+    case 'time-study': {
+      ws.columns = [{ width: 28 }, { width: 16 }, { width: 16 }, { width: 16 }, { width: 24 }];
+      const h = ws.addRow(
+        isAr ? ['رقم الدورة (Cycle)', 'الزمن المقاس (ث)', 'معامل الأداء %', 'الزمن الأساسي Normal (ث)', 'ملاحظات القياس'] : ['Cycle #', 'Observed Time (s)', 'Rating Factor (%)', 'Normal Time (s)', 'Observation Note']
+      );
+      styleHeaderRow(h, fontName);
+      const cycles: [string, number, number, string][] = isAr
+        ? [
+            ['الدورة 01', 42.5, 105, 'قياس فعلي بساعة الإيقاف'],
+            ['الدورة 02', 44.0, 105, 'عملية تركيب وتثبيت قياسية'],
+            ['الدورة 03', 41.8, 105, 'سرعة مشغل فوق المتوسط'],
+            ['الدورة 04', 43.2, 105, 'تدفق منتظم بدون عوائق'],
+            ['الدورة 05', 43.5, 105, 'دورة مكتملة مستقرة'],
+          ]
+        : [
+            ['Cycle 01', 42.5, 105, 'Stopwatch continuous reading'],
+            ['Cycle 02', 44.0, 105, 'Standard fixture & assembly'],
+            ['Cycle 03', 41.8, 105, 'Above-standard operator pace'],
+            ['Cycle 04', 43.2, 105, 'Steady unobstructed motion'],
+            ['Cycle 05', 43.5, 105, 'Stable completed work cycle'],
+          ];
+      cycles.forEach(([label, obs, rf, note], idx) => {
+        const rowNum = idx + 3;
+        const r = ws.addRow([label, obs, rf, { formula: `B${rowNum}*(C${rowNum}/100)` }, note]);
+        styleInputCell(r.getCell(2), fontName, '0.00');
+        styleInputCell(r.getCell(3), fontName, '0');
+        styleFormulaCell(r.getCell(4), fontName, '0.00');
+      });
+
+      const allowRow = ws.addRow([
+        isAr ? 'إجمالي السماحات % (شخصي + إجهاد + تأخير)' : 'Total Allowances % (Personal + Fatigue + Delay)',
+        15,
+        480,
+        { formula: 'AVERAGE(D3:D7)' },
+        isAr ? 'العمود B: السماح % · العمود C: طول الوردية (د)' : 'Col B: Allowance % · Col C: Shift (min)',
+      ]);
+      styleInputCell(allowRow.getCell(2), fontName, '0.0');
+      styleInputCell(allowRow.getCell(3), fontName, '#,##0');
+      styleFormulaCell(allowRow.getCell(4), fontName, '0.00', false);
+
+      ws.addRow([]);
+      const sumH = ws.addRow(isAr ? ['المؤشر القياسي', 'القيمة المحسوبة', 'الوحدة', 'المعادلة', 'ملاحظة'] : ['Standard Output', 'Value', 'Unit', 'Formula', 'Note']);
+      styleHeaderRow(sumH, fontName);
+      const outRows: [string, string, string, string, boolean][] = [
+        [isAr ? 'متوسط الزمن المرصود' : 'Mean Observed Time', 'AVERAGE(B3:B7)', 'sec', '0.00', false],
+        [isAr ? 'متوسط الزمن الطبيعي (Normal Time)' : 'Average Normal Time', 'D8', 'sec', '0.00', false],
+        [isAr ? 'الزمن القياسي للوحدة (Standard Time)' : 'Standard Time per Unit', 'D8*(1+(B8/100))', 'sec', '0.00', true],
+        [isAr ? 'الزمن القياسي بالدقائق' : 'Standard Time (Minutes)', 'B12/60', 'min', '0.000', false],
+        [isAr ? 'الإنتاجية القياسية بالساعة' : 'Standard Output per Hour', '3600/B12', 'units/hr', '#,##0.0', true],
+        [isAr ? 'الهدف القياسي للوردية' : 'Shift Standard Target', '(C8*60)/B12', 'units/shift', '#,##0', true],
+      ];
+      outRows.forEach(([label, formula, unit, fmt, hi]) => {
+        const r = ws.addRow([label, { formula }, unit, `=${formula}`, '']);
+        styleFormulaCell(r.getCell(2), fontName, fmt, hi);
+      });
+      return {
+        checkLabel: isAr ? 'التحقق من إيجابية الدورات والسماحات < 50%' : 'All cycle times > 0 and allowances < 50%',
+        checkFormula: 'IF(AND(MIN(B3:B7)>0,B8<50),"PASS","CHECK")',
       };
     }
 
@@ -2129,8 +2255,17 @@ export async function buildIETemplateWorkbook(
 
   const sheetNames = isAr ? spec.sheetsAr : spec.sheetsEn;
   const startName = sheetNames[0] || (isAr ? 'ابدأ هنا' : 'Start_Here');
-  const modelName = sheetNames[2] || sheetNames[1] || (isAr ? 'النموذج' : 'Model');
-  const checksName = sheetNames[3] || (isAr ? 'الفحص' : 'Checks');
+  const modelName =
+    sheetNames.length >= 4
+      ? sheetNames[2] || sheetNames[1] || (isAr ? 'النموذج' : 'Model')
+      : sheetNames[1] || (isAr ? 'النموذج' : 'Model');
+  let checksName =
+    sheetNames.length >= 4
+      ? sheetNames[3] || (isAr ? 'الفحص' : 'Checks')
+      : sheetNames[2] || (isAr ? 'الفحص' : 'Checks');
+  if (checksName === modelName || checksName === startName) {
+    checksName = isAr ? 'الفحص_والتدقيق' : 'Audit_Checks';
+  }
 
   // 1. Start_Here
   const wsStart = wb.addWorksheet(startName, { views: [{ rightToLeft: isAr }] });
@@ -2200,6 +2335,13 @@ export async function buildIETemplateWorkbook(
     '100% VERIFIED',
   ]);
   styleFormulaCell(cVv.getCell(3), fontName, undefined, true);
+
+  // Apply Partial Sheet Protection: only blue input cells (locked: false) are editable; all formulas and structure are locked
+  await Promise.all([
+    applyPartialSheetProtection(wsStart),
+    applyPartialSheetProtection(wsModel),
+    applyPartialSheetProtection(wsChecks),
+  ]);
 
   const buffer = await wb.xlsx.writeBuffer();
   return new Uint8Array(buffer as ArrayBuffer);

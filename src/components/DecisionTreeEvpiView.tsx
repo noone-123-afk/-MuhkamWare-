@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -30,7 +30,9 @@ import {
   collectChanceNodes,
   computeAlternativeRiskAndUtilityMetrics,
   computeMatrixProbabilitySensitivity,
+  computeRegretOpportunityLoss,
   computeTreeChanceSensitivity,
+  computeUncertaintyCriteria,
   DEFAULT_MATRIX_AR,
   DEFAULT_MATRIX_EN,
   type DecisionTreeNode,
@@ -39,6 +41,8 @@ import {
   LAUNCH_3X3_MATRIX_AR,
   LAUNCH_3X3_MATRIX_EN,
   type PayoffMatrixInput,
+  PHARMA_EXPANSION_MATRIX_AR,
+  PHARMA_EXPANSION_MATRIX_EN,
   SEQUENTIAL_TREE_PRESET_AR,
   SEQUENTIAL_TREE_PRESET_EN,
   summarizeSensitivitySwitches,
@@ -46,7 +50,10 @@ import {
   SUPPLIER_MATRIX_EN,
   type TreeNodeType,
 } from '../utils/decisionTreeSolver';
-import { downloadDecisionTreeWorkbook } from '../utils/decisionTreeExcel';
+import {
+  DECISION_TREE_EXCEL_FILENAME,
+  downloadDecisionTreeWorkbook,
+} from '../utils/decisionTreeExcel';
 import { downloadAuditedDecisionTreeSheetJs } from '../utils/decisionTreeSheetJsExport';
 import {
   downloadAuditedDecisionTreePdf,
@@ -75,10 +82,14 @@ import {
   generateRecommendation,
 } from '../utils/decisionTreeEngine';
 import { DecisionTree } from './DecisionTree';
+import {
+  Unit1ProfessionalGuidelinesSection,
+  Unit1RoadmapAndTheorySection,
+} from './Unit1OperationsResearchGuide';
 
 type ActiveTab = 'workspace' | 'studio' | 'formulas' | 'methodology';
 type BuilderMode = 'matrix' | 'tree';
-type PresetKey = 'capacity' | 'suppliers' | 'launch3x3' | 'sequential' | 'custom';
+type PresetKey = 'capacity' | 'suppliers' | 'launch3x3' | 'pharma' | 'sequential' | 'custom';
 
 interface SavedDecisionScenario {
   id: string;
@@ -633,19 +644,30 @@ const TreeEditorRow: React.FC<TreeEditorRowProps> = ({
 
 export const DecisionTreeEvpiView: React.FC = () => {
   const { lang, localizedPath } = useLanguage();
+  const [searchParams] = useSearchParams();
   const isAr = lang === 'ar';
   const BackArrow = isAr ? ArrowRight : ArrowLeft;
+  const initialPharma = searchParams.get('preset') === 'pharma';
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('workspace');
   const [builderMode, setBuilderMode] = useState<BuilderMode>('matrix');
-  const [activePreset, setActivePreset] = useState<PresetKey>('capacity');
+  const [activePreset, setActivePreset] = useState<PresetKey>(
+    initialPharma ? 'pharma' : 'capacity'
+  );
   const [matrix, setMatrix] = useState<PayoffMatrixInput>(() =>
-    isAr ? DEFAULT_MATRIX_AR : DEFAULT_MATRIX_EN
+    initialPharma
+      ? isAr
+        ? PHARMA_EXPANSION_MATRIX_AR
+        : PHARMA_EXPANSION_MATRIX_EN
+      : isAr
+      ? DEFAULT_MATRIX_AR
+      : DEFAULT_MATRIX_EN
   );
   const [customTree, setCustomTree] = useState<DecisionTreeNode>(() =>
     isAr ? SEQUENTIAL_TREE_PRESET_AR : SEQUENTIAL_TREE_PRESET_EN
   );
   const [downloading, setDownloading] = useState(false);
+  const [hurwiczAlpha, setHurwiczAlpha] = useState<number>(0.6);
   const [selectedMatrixStateIdx, setSelectedMatrixStateIdx] = useState(0);
   const [selectedTreeChanceId, setSelectedTreeChanceId] = useState('');
   const [selectedTreeBranchIdx, setSelectedTreeBranchIdx] = useState(0);
@@ -685,6 +707,8 @@ export const DecisionTreeEvpiView: React.FC = () => {
       setMatrix(isAr ? SUPPLIER_MATRIX_AR : SUPPLIER_MATRIX_EN);
     } else if (activePreset === 'launch3x3') {
       setMatrix(isAr ? LAUNCH_3X3_MATRIX_AR : LAUNCH_3X3_MATRIX_EN);
+    } else if (activePreset === 'pharma') {
+      setMatrix(isAr ? PHARMA_EXPANSION_MATRIX_AR : PHARMA_EXPANSION_MATRIX_EN);
     } else if (activePreset === 'sequential') {
       setCustomTree(isAr ? SEQUENTIAL_TREE_PRESET_AR : SEQUENTIAL_TREE_PRESET_EN);
     }
@@ -934,6 +958,16 @@ export const DecisionTreeEvpiView: React.FC = () => {
     [matrix.states]
   );
 
+  const regretAnalysis = useMemo(
+    () => computeRegretOpportunityLoss(matrix),
+    [matrix]
+  );
+
+  const uncertaintyCriteria = useMemo(
+    () => computeUncertaintyCriteria(matrix, hurwiczAlpha),
+    [matrix, hurwiczAlpha]
+  );
+
   const decisionChkMiddleware = useMemo(() => {
     const langCode: 'ar' | 'en' = isAr ? 'ar' : 'en';
 
@@ -1158,7 +1192,9 @@ export const DecisionTreeEvpiView: React.FC = () => {
     }));
   };
 
-  const loadPreset = (preset: 'capacity' | 'suppliers' | 'launch3x3' | 'sequential') => {
+  const loadPreset = (
+    preset: 'capacity' | 'suppliers' | 'launch3x3' | 'pharma' | 'sequential'
+  ) => {
     setSelectedMatrixStateIdx(0);
     setSelectedTreeChanceId('');
     setSelectedTreeBranchIdx(0);
@@ -1176,6 +1212,9 @@ export const DecisionTreeEvpiView: React.FC = () => {
     } else if (preset === 'launch3x3') {
       setBuilderMode('matrix');
       setMatrix(isAr ? LAUNCH_3X3_MATRIX_AR : LAUNCH_3X3_MATRIX_EN);
+    } else if (preset === 'pharma') {
+      setBuilderMode('matrix');
+      setMatrix(isAr ? PHARMA_EXPANSION_MATRIX_AR : PHARMA_EXPANSION_MATRIX_EN);
     } else {
       setBuilderMode('tree');
       setCustomTree(isAr ? SEQUENTIAL_TREE_PRESET_AR : SEQUENTIAL_TREE_PRESET_EN);
@@ -1537,6 +1576,7 @@ export const DecisionTreeEvpiView: React.FC = () => {
         sensitivityPoints: chartSensitivityPoints,
         sensitivityTargetLabel: tableSensitivity.targetLabel,
         currency,
+        studyCost,
       });
     } finally {
       setDownloading(false);
@@ -1864,6 +1904,7 @@ export const DecisionTreeEvpiView: React.FC = () => {
             type="button"
             onClick={handleDownload}
             disabled={downloading || !analysis.valid || !decisionChkMiddleware.criticalPassed}
+            title={`${DECISION_TREE_EXCEL_FILENAME} (Inputs / Calculations / Sensitivity Analysis / CHK)`}
             className="inline-flex items-center gap-2.5 px-5 py-3 text-sm font-semibold text-white bg-[#122D4A] hover:bg-[#0D2136] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
           >
             <Download className="w-4 h-4" />
@@ -1873,14 +1914,31 @@ export const DecisionTreeEvpiView: React.FC = () => {
                   ? 'جاري تجهيز الملف...'
                   : 'Preparing Workbook...'
                 : isAr
-                ? 'تنزيل نموذج شجرة القرارات (.xlsx)'
-                : 'Download Decision Tree (.xlsx)'}
+                ? 'تحميل نموذج Excel المدقق (.xlsx)'
+                : 'Download Audited Model (.xlsx)'}
             </span>
           </button>
         </div>
       </section>
 
       <VVCertificateStrip toolId="decision-tree" className="mt-4" />
+
+      {/* Unit 1: Operations Research Roadmap, Theory, Excel Hub, Pharma Case Study & Quiz */}
+      <Unit1RoadmapAndTheorySection
+        activeTool="decision-tree"
+        defaultConceptsExpanded={false}
+        liveMatrix={matrix}
+        liveTree={activeTree}
+        liveAnalysis={analysis}
+        liveBuilderMode={builderMode}
+        hurwiczAlpha={hurwiczAlpha}
+        currency={currency}
+        studyCost={studyCost}
+        onLoadPharmaCaseStudy={() => {
+          setActiveTab('workspace');
+          loadPreset('pharma');
+        }}
+      />
 
       {/* Main Navigation Tabs */}
       <div
@@ -2014,6 +2072,17 @@ export const DecisionTreeEvpiView: React.FC = () => {
                   }`}
                 >
                   {isAr ? 'دخول سوق (3×3)' : 'Market Entry (3×3)'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => loadPreset('pharma')}
+                  className={`px-3 py-1.5 text-xs font-medium border transition-colors ${
+                    activePreset === 'pharma'
+                      ? 'bg-[#FFFDF6] border-[#9E7823] text-[#7A5B11] font-bold'
+                      : 'bg-[#FAF9F6] border-[#E3E0D8] hover:border-[#9E7823] text-[#122D4A]'
+                  }`}
+                >
+                  {isAr ? 'مصنع أدوية (دراسة الحالة)' : 'Pharma Case Study'}
                 </button>
                 <button
                   type="button"
@@ -2183,6 +2252,7 @@ export const DecisionTreeEvpiView: React.FC = () => {
                       </label>
                       <input
                         type="text"
+                        placeholder={isAr ? 'عنوان عقدة القرار...' : 'Decision node title...'}
                         value={matrix.decisionLabel}
                         onChange={(e) =>
                           updateUserMatrix((p) => ({ ...p, decisionLabel: e.target.value }))
@@ -2212,8 +2282,10 @@ export const DecisionTreeEvpiView: React.FC = () => {
                       </label>
                       <input
                         type="number"
+                        inputMode="decimal"
                         min={0}
                         step="any"
+                        placeholder={isAr ? 'مثال: 20000' : 'e.g. 20000'}
                         value={Number.isFinite(studyCost) ? studyCost : ''}
                         onChange={(e) =>
                           setStudyCost(e.target.value === '' ? 0 : Number(e.target.value))
@@ -2308,6 +2380,7 @@ export const DecisionTreeEvpiView: React.FC = () => {
                             <div className="flex items-center gap-1">
                               <input
                                 type="text"
+                                placeholder={isAr ? 'اسم الحالة' : 'State name'}
                                 value={st.name}
                                 onChange={(e) => {
                                   const val = e.target.value;
@@ -2355,9 +2428,11 @@ export const DecisionTreeEvpiView: React.FC = () => {
                             <td key={sIdx} className="p-1.5">
                               <input
                                 type="number"
+                                inputMode="decimal"
                                 min={0}
                                 max={100}
                                 step="any"
+                                placeholder={isAr ? '0 - 100%' : '0 - 100%'}
                                 value={
                                   Number.isFinite(st.probability)
                                     ? Number((st.probability * 100).toFixed(2))
@@ -2418,6 +2493,7 @@ export const DecisionTreeEvpiView: React.FC = () => {
                               <div className="flex items-center gap-1">
                                 <input
                                   type="text"
+                                  placeholder={isAr ? 'اسم البديل' : 'Alt Name'}
                                   value={alt.name}
                                   onChange={(e) => {
                                     const val = e.target.value;
@@ -2445,8 +2521,10 @@ export const DecisionTreeEvpiView: React.FC = () => {
                             <td className="p-1.5">
                               <input
                                 type="number"
+                                inputMode="decimal"
                                 min={0}
                                 step="any"
+                                placeholder={isAr ? 'تكلفة (0)' : 'Cost (0)'}
                                 value={Number.isFinite(alt.upfrontCost) ? alt.upfrontCost : ''}
                                 onChange={(e) => {
                                   const raw = e.target.value;
@@ -2472,7 +2550,9 @@ export const DecisionTreeEvpiView: React.FC = () => {
                                 <td key={sIdx} className="p-1.5">
                                   <input
                                     type="number"
+                                    inputMode="decimal"
                                     step="any"
+                                    placeholder={isAr ? 'العائد رقمياً' : 'Numeric Payoff'}
                                     value={Number.isFinite(cellVal) ? cellVal : ''}
                                     onChange={(e) => {
                                       const raw = e.target.value;
@@ -3321,6 +3401,306 @@ export const DecisionTreeEvpiView: React.FC = () => {
                   </table>
                 </div>
               </section>
+
+              {/* Unit 1 Regret / Opportunity Loss Matrix (EOL & Minimax Regret) */}
+              {builderMode === 'matrix' && regretAnalysis.valid && (
+                <section className="bg-white border border-[#E3E0D8] overflow-hidden">
+                  <div className="p-6 border-b border-[#E3E0D8] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div>
+                      <p className="text-[11px] font-semibold text-[#9E7823] mb-0.5">
+                        {isAr
+                          ? 'ندامة الفرصة الضائعة · معيار EOL و Minimax Regret'
+                          : 'Opportunity Loss Matrix · Expected Opportunity Loss (EOL) & Minimax Regret'}
+                      </p>
+                      <h2 className="text-lg font-bold text-[#122D4A]">
+                        {isAr
+                          ? 'مصفوفة ندامة الفرصة الضائعة وإثبات تطابق Min(EOL) = EVPI'
+                          : 'Opportunity Loss / Regret Matrix & Min(EOL) = EVPI Identity Proof'}
+                      </h2>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 text-xs">
+                      <div className="bg-[#E6F4EA] border border-[#9CD4AC] px-3 py-1.5 font-mono-num">
+                        <span className="text-[#0F5C29] font-semibold">
+                          {isAr ? 'أقل ندامة متوقعة (Min EOL):' : 'Min EOL:'}{' '}
+                        </span>
+                        <span dir="ltr" className="font-bold text-[#122D4A]">
+                          {regretAnalysis.minEol.toLocaleString('en-US', {
+                            maximumFractionDigits: 2,
+                          })}{' '}
+                          {currency}
+                        </span>
+                      </div>
+                      <div className="bg-[#FFFDF6] border border-[#E6C770] px-3 py-1.5 font-mono-num">
+                        <span className="text-[#7A5B11] font-semibold">
+                          {isAr ? 'قيمة المعلومات التامة (EVPI):' : 'EVPI:'}{' '}
+                        </span>
+                        <span dir="ltr" className="font-bold text-[#122D4A]">
+                          {regretAnalysis.evpi.toLocaleString('en-US', {
+                            maximumFractionDigits: 2,
+                          })}{' '}
+                          {currency}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs sm:text-sm border-collapse min-w-[680px]">
+                      <thead>
+                        <tr className="bg-[#F4F2EC] border-b border-[#E3E0D8] text-[#122D4A]">
+                          <th className="py-2.5 px-4 text-start font-semibold">
+                            {isAr ? 'البديل الاستراتيجي' : 'Alternative'}
+                          </th>
+                          {regretAnalysis.stateLabels.map((stLbl, sIdx) => (
+                            <th key={sIdx} className="py-2.5 px-3 text-center font-semibold">
+                              <span className="block">{isAr ? `ندامة: ${stLbl}` : `Regret: ${stLbl}`}</span>
+                              <span className="block text-[10px] font-mono-num text-[#5A6B7C] font-normal">
+                                P = {(regretAnalysis.probabilities[sIdx] * 100).toFixed(1)}%
+                              </span>
+                            </th>
+                          ))}
+                          <th className="py-2.5 px-3 text-center font-semibold">
+                            {isAr ? 'الندامة المتوقعة (EOL)' : 'Expected Opp. Loss (EOL)'}
+                          </th>
+                          <th className="py-2.5 px-3 text-center font-semibold">
+                            {isAr ? 'أقصى ندامة (Minimax)' : 'Max Regret (Minimax)'}
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#EFECE4]">
+                        {regretAnalysis.rows.map((row) => (
+                          <tr
+                            key={row.altIndex}
+                            className={row.isMinEol ? 'bg-[#E6F4EA]/45' : 'hover:bg-[#FAF9F6]'}
+                          >
+                            <td className="py-2.5 px-4 font-semibold text-[#122D4A]">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span>{row.altLabel}</span>
+                                {row.isMinEol && (
+                                  <span className="text-[10px] font-bold text-[#137333]">
+                                    [{isAr ? 'أقل EOL' : 'Min EOL'}]
+                                  </span>
+                                )}
+                                {row.isMinimaxRegret && (
+                                  <span className="text-[10px] font-bold text-[#0B5394]">
+                                    [Minimax]
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            {row.regrets.map((reg, sIdx) => (
+                              <td
+                                key={sIdx}
+                                dir="ltr"
+                                className={`py-2.5 px-3 text-center font-mono-num ${
+                                  reg === 0
+                                    ? 'font-bold text-[#137333]'
+                                    : 'text-[#3B4E62]'
+                                }`}
+                              >
+                                {reg.toLocaleString('en-US', { maximumFractionDigits: 2 })}
+                              </td>
+                            ))}
+                            <td
+                              dir="ltr"
+                              className={`py-2.5 px-3 text-center font-mono-num font-bold ${
+                                row.isMinEol ? 'text-[#137333]' : 'text-[#122D4A]'
+                              }`}
+                            >
+                              {row.eol.toLocaleString('en-US', { maximumFractionDigits: 2 })}
+                            </td>
+                            <td
+                              dir="ltr"
+                              className={`py-2.5 px-3 text-center font-mono-num font-semibold ${
+                                row.isMinimaxRegret ? 'text-[#0B5394] font-bold' : 'text-[#5A6B7C]'
+                              }`}
+                            >
+                              {row.maxRegret.toLocaleString('en-US', { maximumFractionDigits: 2 })}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              )}
+
+              {/* Unit 1 Uncertainty Criteria (Maximax, Maximin, Laplace, Hurwicz α) */}
+              {builderMode === 'matrix' && uncertaintyCriteria.valid && (
+                <section className="bg-white border border-[#E3E0D8] overflow-hidden">
+                  <div className="p-6 border-b border-[#E3E0D8] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div>
+                      <p className="text-[11px] font-semibold text-[#9E7823] mb-0.5">
+                        {isAr
+                          ? 'تحليل القرار تحت عدم التأكد (دون الاعتماد على الاحتمالات)'
+                          : 'Non-Probabilistic Decision Criteria Under Uncertainty'}
+                      </p>
+                      <h2 className="text-lg font-bold text-[#122D4A]">
+                        {isAr
+                          ? 'معايير Maximax و Maximin و Laplace و Hurwicz (α)'
+                          : 'Maximax, Maximin, Laplace & Hurwicz (α) Criteria Matrix'}
+                      </h2>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3 bg-[#FAF9F6] border border-[#E3E0D8] px-4 py-2.5">
+                      <label className="text-xs font-semibold text-[#122D4A] flex items-center gap-2">
+                        <span>
+                          {isAr ? 'معامل التفاؤل (Hurwicz α):' : 'Hurwicz Optimism (α):'}
+                        </span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={1}
+                          step={0.05}
+                          value={hurwiczAlpha}
+                          onChange={(e) => setHurwiczAlpha(Number(e.target.value))}
+                          className="w-28 accent-[#122D4A]"
+                        />
+                        <span
+                          dir="ltr"
+                          className="font-mono-num font-bold text-[#0B5394] w-11 text-center"
+                        >
+                          {hurwiczAlpha.toFixed(2)}
+                        </span>
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-[#E3E0D8] border-b border-[#E3E0D8] text-xs">
+                    <div className="bg-white p-3.5">
+                      <p className="text-[11px] text-[#5A6B7C]">
+                        {isAr ? 'Maximax (المتفائل)' : 'Maximax (Optimistic)'}
+                      </p>
+                      <p className="font-bold text-[#122D4A] mt-0.5 truncate">
+                        {uncertaintyCriteria.maximax.altLabel}
+                      </p>
+                      <p dir="ltr" className="font-mono-num font-bold text-[#137333] mt-0.5">
+                        {uncertaintyCriteria.maximax.value.toLocaleString('en-US', {
+                          maximumFractionDigits: 2,
+                        })}{' '}
+                        {currency}
+                      </p>
+                    </div>
+                    <div className="bg-white p-3.5">
+                      <p className="text-[11px] text-[#5A6B7C]">
+                        {isAr ? 'Maximin (المتحفظ)' : 'Maximin (Conservative)'}
+                      </p>
+                      <p className="font-bold text-[#122D4A] mt-0.5 truncate">
+                        {uncertaintyCriteria.maximin.altLabel}
+                      </p>
+                      <p dir="ltr" className="font-mono-num font-bold text-[#0B5394] mt-0.5">
+                        {uncertaintyCriteria.maximin.value.toLocaleString('en-US', {
+                          maximumFractionDigits: 2,
+                        })}{' '}
+                        {currency}
+                      </p>
+                    </div>
+                    <div className="bg-white p-3.5">
+                      <p className="text-[11px] text-[#5A6B7C]">
+                        {isAr ? 'Laplace (التساوي)' : 'Laplace (Equal Avg)'}
+                      </p>
+                      <p className="font-bold text-[#122D4A] mt-0.5 truncate">
+                        {uncertaintyCriteria.laplace.altLabel}
+                      </p>
+                      <p dir="ltr" className="font-mono-num font-bold text-[#122D4A] mt-0.5">
+                        {uncertaintyCriteria.laplace.value.toLocaleString('en-US', {
+                          maximumFractionDigits: 2,
+                        })}{' '}
+                        {currency}
+                      </p>
+                    </div>
+                    <div className="bg-[#FFFDF6] p-3.5">
+                      <p className="text-[11px] text-[#7A5B11]">
+                        {isAr
+                          ? `Hurwicz (α=${hurwiczAlpha.toFixed(2)})`
+                          : `Hurwicz (α=${hurwiczAlpha.toFixed(2)})`}
+                      </p>
+                      <p className="font-bold text-[#122D4A] mt-0.5 truncate">
+                        {uncertaintyCriteria.hurwicz.altLabel}
+                      </p>
+                      <p dir="ltr" className="font-mono-num font-bold text-[#9E7823] mt-0.5">
+                        {uncertaintyCriteria.hurwicz.value.toLocaleString('en-US', {
+                          maximumFractionDigits: 2,
+                        })}{' '}
+                        {currency}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs sm:text-sm border-collapse min-w-[640px]">
+                      <thead>
+                        <tr className="bg-[#F4F2EC] border-b border-[#E3E0D8] text-[#122D4A]">
+                          <th className="py-2.5 px-4 text-start font-semibold">
+                            {isAr ? 'البديل الاستراتيجي' : 'Alternative'}
+                          </th>
+                          <th className="py-2.5 px-3 text-center font-semibold">
+                            Maximax (Max)
+                          </th>
+                          <th className="py-2.5 px-3 text-center font-semibold">
+                            Maximin (Min)
+                          </th>
+                          <th className="py-2.5 px-3 text-center font-semibold">
+                            Laplace (Avg)
+                          </th>
+                          <th className="py-2.5 px-3 text-center font-semibold">
+                            Hurwicz (α={hurwiczAlpha.toFixed(2)})
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#EFECE4]">
+                        {uncertaintyCriteria.rows.map((row) => (
+                          <tr key={row.altIndex} className="hover:bg-[#FAF9F6]">
+                            <td className="py-2.5 px-4 font-semibold text-[#122D4A]">
+                              {row.altLabel}
+                            </td>
+                            <td
+                              dir="ltr"
+                              className={`py-2.5 px-3 text-center font-mono-num ${
+                                row.isMaximax
+                                  ? 'font-bold text-[#137333] bg-[#E6F4EA]/50'
+                                  : 'text-[#3B4E62]'
+                              }`}
+                            >
+                              {row.maxPayoff.toLocaleString('en-US', { maximumFractionDigits: 2 })}
+                            </td>
+                            <td
+                              dir="ltr"
+                              className={`py-2.5 px-3 text-center font-mono-num ${
+                                row.isMaximin
+                                  ? 'font-bold text-[#0B5394] bg-[#EEF4FB]'
+                                  : 'text-[#3B4E62]'
+                              }`}
+                            >
+                              {row.minPayoff.toLocaleString('en-US', { maximumFractionDigits: 2 })}
+                            </td>
+                            <td
+                              dir="ltr"
+                              className={`py-2.5 px-3 text-center font-mono-num ${
+                                row.isLaplace
+                                  ? 'font-bold text-[#122D4A] bg-[#F4F2EC]'
+                                  : 'text-[#3B4E62]'
+                              }`}
+                            >
+                              {row.laplaceAvg.toLocaleString('en-US', { maximumFractionDigits: 2 })}
+                            </td>
+                            <td
+                              dir="ltr"
+                              className={`py-2.5 px-3 text-center font-mono-num ${
+                                row.isHurwicz
+                                  ? 'font-bold text-[#9E7823] bg-[#FFFDF6]'
+                                  : 'text-[#3B4E62]'
+                              }`}
+                            >
+                              {row.hurwiczValue.toLocaleString('en-US', { maximumFractionDigits: 2 })}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              )}
 
               {/* Dynamic Live Probability Perturbation Table (±5% / ±10% / ±15% / ±20%) */}
               {dynamicPerturbationRows.length > 0 && (
@@ -4243,6 +4623,9 @@ export const DecisionTreeEvpiView: React.FC = () => {
           </section>
         </div>
       )}
+
+      {/* Step 4: Professional Guidelines (Always visible at bottom of Unit 1 Tool) */}
+      <Unit1ProfessionalGuidelinesSection />
     </div>
   );
 };

@@ -14,6 +14,7 @@ export const TopBar: React.FC = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const homeTarget = localizedPath('/');
+  const academyTarget = localizedPath('/academy');
   const methodologyTarget = localizedPath('/methodology');
 
   return (
@@ -60,6 +61,17 @@ export const TopBar: React.FC = () => {
               </Link>
             );
           })}
+
+          <Link
+            to={academyTarget}
+            className={`whitespace-nowrap shrink-0 transition-colors duration-150 pb-0.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#C89B3C] ${
+              pathname === academyTarget || pathname.startsWith(`${academyTarget}/`)
+                ? 'text-[#122D4A] font-semibold border-b-2 border-[#C89B3C]'
+                : 'hover:text-[#122D4A] hover:underline underline-offset-4'
+            }`}
+          >
+            {lang === 'ar' ? 'الأكاديمية' : 'Academy'}
+          </Link>
 
           <Link
             to={methodologyTarget}
@@ -127,6 +139,17 @@ export const TopBar: React.FC = () => {
               </Link>
             );
           })}
+          <Link
+            to={academyTarget}
+            onClick={() => setMobileOpen(false)}
+            className={`py-2 text-sm font-medium border-t border-[#EFECE4] pt-3 ${
+              pathname === academyTarget || pathname.startsWith(`${academyTarget}/`)
+                ? 'text-[#122D4A] font-semibold'
+                : 'text-[#4A5E73]'
+            }`}
+          >
+            {lang === 'ar' ? 'الأكاديمية المرجعية' : 'Digital Academy'}
+          </Link>
           <Link
             to={methodologyTarget}
             onClick={() => setMobileOpen(false)}

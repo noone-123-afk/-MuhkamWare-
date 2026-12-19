@@ -14,7 +14,16 @@ export type ChkRuleId =
   | 'CHK-MC-01'
   | 'CHK-MC-02'
   | 'CHK-MC-03'
-  | 'CHK-MC-04';
+  | 'CHK-MC-04'
+  | 'CHK-BE-01'
+  | 'CHK-BE-02'
+  | 'CHK-BE-03'
+  | 'CHK-BE-04'
+  | 'CHK-TM-01'
+  | 'CHK-TM-02'
+  | 'CHK-TM-03'
+  | 'CHK-TM-04'
+  | 'CHK-TM-05';
 
 export type ChkStatus = 'pass' | 'fail';
 
