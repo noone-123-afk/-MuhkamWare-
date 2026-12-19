@@ -39,8 +39,13 @@ import { QueueVisualSimulator } from './QueueVisualSimulator';
 import { QueueEconomicPanel } from './QueueEconomicPanel';
 import { QueueAdvancedModelsPanel } from './QueueAdvancedModelsPanel';
 import {
+  QueuingMultiServerStudio,
+  type QueuingScenarioPreset,
+} from './QueuingMultiServerStudio';
+import { type RiskEventInput } from '../utils/queuingEngine';
+import { performFullQueuingCalculation } from '../utils/queuingService';
+import {
   buildChkSuite,
-  evaluateChk04UnitConsistency,
   evaluateQueueChkQ1Positive,
   evaluateQueueChkQ2Stability,
   evaluateQueueChkQ3Integer,
@@ -76,6 +81,15 @@ export const QueueingCalculatorView: React.FC = () => {
   const [cw, setCw] = useState<number>(25);
   const [cs, setCs] = useState<number>(40);
   const [waitingCostPolicy, setWaitingCostPolicy] = useState<WaitingCostBasis>('Ls');
+
+  // Multi-Server Parallel Channels & Risk EMV Matrix State
+  const [channelSpan, setChannelSpan] = useState<number>(8);
+  const [riskProbabilityMode, setRiskProbabilityMode] = useState<'exhaustive' | 'independent'>('independent');
+  const [riskEvents, setRiskEvents] = useState<RiskEventInput[]>([
+    { id: 'R1', label: 'Peak Queue Congestion Penalty', probability: 0.25, impact: 4000 },
+    { id: 'R2', label: 'Primary Service Channel Outage', probability: 0.15, impact: 8000 },
+    { id: 'R3', label: 'SLA Breach & Customer Reneging', probability: 0.10, impact: 5000 },
+  ]);
 
   // Legacy M/M/1 + Reverse Capacity State
   const [mm1Input, setMm1Input] = useState<MM1Input>(DEFAULT_MM1);
@@ -115,46 +129,59 @@ export const QueueingCalculatorView: React.FC = () => {
 
   const activeCapacityK = useFiniteCapacity ? capacityK : null;
 
-  // Unit 1 Strict Validation Gate (CHK-Q1..Q3 + CHK-04)
-  const queueChkReport = useMemo(() => {
-    const baseUnitAr = baseUnit === 'hour' ? 'الساعة (hr⁻¹)' : 'الدقيقة (min⁻¹)';
-    const baseUnitEn = baseUnit === 'hour' ? 'Hour (hr⁻¹)' : 'Minute (min⁻¹)';
-    const srcUnitAr = `${arrivalUnit === 'hour' ? 'وصول/س' : 'وصول/د'} · ${
-      serviceUnit === 'hour' ? 'خدمة/س' : 'خدمة/د'
-    }`;
-    const srcUnitEn = `${arrivalUnit === 'hour' ? 'Arr/hr' : 'Arr/min'} · ${
-      serviceUnit === 'hour' ? 'Srv/hr' : 'Srv/min'
-    }`;
+  // Synchronized Decimal.js Service Layer Execution + CHK-QUE-01..09 Validation Gate
+  const queuingResponse = useMemo(
+    () =>
+      performFullQueuingCalculation(
+        {
+          modelType: 'M/M/c',
+          arrivalRate: arrivalValue,
+          serviceValue,
+          serviceInputMode,
+          arrivalUnit: arrivalUnit === 'hour' ? 'per_hr' : 'per_min',
+          serviceUnit: serviceUnit === 'hour' ? 'per_hr' : 'per_min',
+          baseUnit: baseUnit === 'hour' ? 'per_hr' : 'per_min',
+          autoNormalizeUnits: true,
+          serverCount: serverCountC,
+          systemCapacityK: activeCapacityK,
+          channelSpan,
+          targetWaitTimeMinutes: Math.max(0, targetTimeSec) / 60,
+          targetServiceLevel: targetSL,
+          serverCostPerHour: cs,
+          waitingCostPerUnitHour: cw,
+          waitingCostBasis: waitingCostPolicy === 'Lq' ? 'Lq' : 'L',
+          riskEvents,
+          riskProbabilityMode,
+        },
+        lang
+      ),
+    [
+      arrivalValue,
+      serviceValue,
+      serviceInputMode,
+      arrivalUnit,
+      serviceUnit,
+      baseUnit,
+      serverCountC,
+      activeCapacityK,
+      channelSpan,
+      targetTimeSec,
+      targetSL,
+      cs,
+      cw,
+      waitingCostPolicy,
+      riskEvents,
+      riskProbabilityMode,
+      lang,
+    ]
+  );
 
-    return buildChkSuite([
-      evaluateQueueChkQ1Positive({
-        lambda: normalizedRates.lambdaNorm,
-        mu: normalizedRates.muNorm,
-        servers: serverCountC,
-        capacityK: activeCapacityK,
-      }),
-      evaluateQueueChkQ2Stability({
-        lambda: normalizedRates.lambdaNorm,
-        mu: normalizedRates.muNorm,
-        servers: serverCountC,
-        isFiniteCapacity: useFiniteCapacity,
-      }),
-      evaluateQueueChkQ3Integer({
-        servers: serverCountC,
-        capacityK: activeCapacityK,
-      }),
-      evaluateChk04UnitConsistency({
-        inputUnitLabelAr: srcUnitAr,
-        inputUnitLabelEn: srcUnitEn,
-        normalizedUnitLabelAr: baseUnitAr,
-        normalizedUnitLabelEn: baseUnitEn,
-        isNormalized:
-          Number.isFinite(normalizedRates.lambdaNorm) &&
-          Number.isFinite(normalizedRates.muNorm) &&
-          normalizedRates.muNorm > 0,
-      }),
-    ]);
-  }, [normalizedRates, serverCountC, activeCapacityK, useFiniteCapacity, baseUnit, arrivalUnit, serviceUnit]);
+  // Critical Gate Check (Queue math critical errors halt queue KPIs; Risk EMV validation shows inline & in CHK Sheet)
+  const queueChkReport = queuingResponse.chkReport;
+  const hasCriticalChkError = queuingResponse.chkPreReport.criticalErrors.some((err) => {
+    if (useFiniteCapacity && err.code === 'CHK-QUE-03') return false;
+    return err.code !== 'CHK-QUE-05';
+  });
 
   // Core Log-Gamma Queueing Solver
   const coreMetrics = useMemo(() => {
@@ -231,13 +258,26 @@ export const QueueingCalculatorView: React.FC = () => {
     Number.isFinite(revMaxWaitMin) &&
     revMaxWaitMin >= 0;
 
-  const canExportPrimary = queueChkReport.allPassed && coreMetrics.valid && coreMetrics.stable;
+  const canExportPrimary = !hasCriticalChkError && coreMetrics.valid && coreMetrics.stable;
   const activeTabIsValid =
     activeTab === 'mm1'
       ? mm1ChkReport.allPassed && mm1Result.valid && mm1Result.stable
       : activeTab === 'reverse'
       ? reverseValid
       : canExportPrimary;
+
+  const handleLoadStudioPreset = (preset: QueuingScenarioPreset) => {
+    setArrivalValue(preset.arrivalRate);
+    setArrivalUnit(preset.arrivalUnit);
+    setServiceInputMode(preset.serviceMode);
+    setServiceValue(preset.serviceValue);
+    setServiceUnit(preset.serviceUnit);
+    setBaseUnit(preset.baseUnit);
+    setServerCountC(preset.serverCount);
+    setUseFiniteCapacity(false);
+    setTargetTimeSec(preset.targetTimeSec);
+    setTargetSL(preset.targetSL);
+  };
 
   const handleResetBenchmark = () => {
     setArrivalValue(2);
@@ -852,35 +892,49 @@ export const QueueingCalculatorView: React.FC = () => {
             </div>
           </section>
 
-          {/* STRICT CHK-Q1..Q3 VALIDATION PANEL */}
+          {/* STRICT CHK-QUE-01..09 VALIDATION PANEL */}
           <ChkSheetPanel report={queueChkReport} compact />
 
-          {/* ZERO-DEFECT GATE: HALT COMPUTATIONS ON FAILURE */}
-          {!queueChkReport.allPassed || !coreMetrics.valid || !coreMetrics.stable ? (
-            <div className="bg-[#FCE8E6] border-2 border-[#C5221F] p-6 space-y-3 text-[#C5221F]">
-              <div className="flex items-start gap-3">
-                <AlertTriangle className="w-6 h-6 shrink-0 mt-0.5" />
-                <div className="space-y-2 text-sm">
-                  <h3 className="font-bold text-base">
-                    {isAr
-                      ? 'تم إيقاف المحرك الحسابي — مخالفة شروط التحقق الصارم (CHK-Q1..Q3)'
-                      : 'Computation Halted — Strict Validation Violation (CHK-Q1..Q3)'}
-                  </h3>
-                  <ul className="space-y-1.5 list-disc ps-5 font-semibold">
-                    {queueChkReport.rules
-                      .filter((r) => r.status === 'fail')
-                      .map((rule) => (
-                        <li key={rule.id}>{isAr ? rule.detailAr : rule.detailEn}</li>
-                      ))}
-                  </ul>
-                  {!useFiniteCapacity && coreMetrics.rho >= 1 && (
-                    <p className="text-xs text-[#7F1D1D] pt-1 font-mono-num">
+          {/* ZERO-DEFECT GATE: HALT COMPUTATIONS ON CRITICAL VALIDATION FAILURE */}
+          {hasCriticalChkError || !coreMetrics.valid || !coreMetrics.stable ? (
+            <div className="bg-[#FCE8E6] border-2 border-[#C5221F] p-6 space-y-4 text-[#C5221F]">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <AlertTriangle className="w-6 h-6 shrink-0 mt-0.5" />
+                  <div className="space-y-2 text-sm">
+                    <h3 className="font-bold text-base">
                       {isAr
-                        ? `الحد الأدنى للاستقرار عند المعدلات الحالية هو c ≥ ${Math.floor(coreMetrics.a) + 1} خادم (الحمل a = ${coreMetrics.a.toFixed(2)}).`
-                        : `Minimum stable servers for current rates: c ≥ ${Math.floor(coreMetrics.a) + 1} (Erlang load a = ${coreMetrics.a.toFixed(2)}).`}
-                    </p>
-                  )}
+                        ? 'تم إيقاف المحرك الحسابي — مخالفة شروط التحقق الصارم (CHK-QUE-01..09)'
+                        : 'Computation Halted — Strict Validation Violation (CHK-QUE-01..09)'}
+                    </h3>
+                    <ul className="space-y-1.5 list-disc ps-5 font-semibold">
+                      {queueChkReport.rules
+                        .filter((r) => r.status === 'fail' && r.priority === 'Critical')
+                        .map((rule) => (
+                          <li key={rule.id}>{isAr ? rule.detailAr : rule.detailEn}</li>
+                        ))}
+                    </ul>
+                    {!useFiniteCapacity && coreMetrics.rho >= 1 && (
+                      <p className="text-xs text-[#7F1D1D] pt-1 font-mono-num">
+                        {isAr
+                          ? `الحد الأدنى للاستقرار عند المعدلات الحالية هو c ≥ ${Math.floor(coreMetrics.a) + 1} خادم (الحمل a = ${coreMetrics.a.toFixed(2)}).`
+                          : `Minimum stable servers for current rates: c ≥ ${Math.floor(coreMetrics.a) + 1} (Erlang load a = ${coreMetrics.a.toFixed(2)}).`}
+                      </p>
+                    )}
+                  </div>
                 </div>
+
+                {!useFiniteCapacity && queuingResponse.minStableServers !== null && (
+                  <button
+                    type="button"
+                    onClick={() => setServerCountC(queuingResponse.minStableServers!)}
+                    className="px-4 py-2 text-xs font-bold bg-[#C5221F] text-white hover:bg-[#A31B18] whitespace-nowrap shrink-0"
+                  >
+                    {isAr
+                      ? `تثبيت الاستقرار الآن (c = ${queuingResponse.minStableServers})`
+                      : `Auto-Scale to Stable (c = ${queuingResponse.minStableServers})`}
+                  </button>
+                )}
               </div>
             </div>
           ) : (
@@ -1019,6 +1073,22 @@ export const QueueingCalculatorView: React.FC = () => {
                   </div>
                 )}
               </section>
+
+              {/* Interactive Multi-Server M/M/c Channel Evaluator, Wait-Time Charts & Risk EMV */}
+              <QueuingMultiServerStudio
+                isAr={isAr}
+                serverCountC={serverCountC}
+                channelSpan={channelSpan}
+                targetTimeSec={targetTimeSec}
+                response={queuingResponse}
+                riskEvents={riskEvents}
+                riskProbabilityMode={riskProbabilityMode}
+                onChangeServerCountC={setServerCountC}
+                onChangeChannelSpan={setChannelSpan}
+                onChangeRiskEvents={setRiskEvents}
+                onChangeRiskMode={setRiskProbabilityMode}
+                onLoadPreset={handleLoadStudioPreset}
+              />
 
               {/* Unit 4: Utilization Heatmap, Visual Queue Simulator, What-If Sliders + Explosion Curve */}
               <QueueVisualSimulator

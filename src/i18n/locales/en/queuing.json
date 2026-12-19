@@ -1,0 +1,60 @@
+{
+  "tool": {
+    "title": "Multi-Server M/M/c Parallel Channel Evaluator",
+    "subtitle": "Evaluate wait times, Erlang-C delay probability, SLA compliance, total cost, and Risk EMV across parallel service channels"
+  },
+  "controls": {
+    "channelRange": "Parallel Channel Evaluation Span",
+    "selectedChannels": "Active Parallel Channels (c)",
+    "slaTargetMinutes": "SLA Wait Target (min)",
+    "targetServiceLevelPct": "Target Service Level (%)",
+    "autoFixStability": "Auto-Scale to Stable c",
+    "selectChannelHint": "Click any channel row to apply c directly to the simulation and economic models"
+  },
+  "charts": {
+    "waitComparisonTitle": "Wait Time Comparison (Wq & W) Across Parallel Channels",
+    "waitComparisonSubtitle": "Shows marginal wait-time reduction for each parallel server added above stability floor",
+    "erlangAndUtilTitle": "Erlang-C Delay Probability & Utilization (ρ%) Across Channels",
+    "wqLabel": "Queue Wait Wq (min)",
+    "wLabel": "System Time W (min)",
+    "slaLineLabel": "Target SLA Wait (min)",
+    "utilLabel": "Utilization ρ (%)",
+    "erlangCLabel": "Delay Prob Erlang-C (%)"
+  },
+  "table": {
+    "channels": "Channels (c)",
+    "utilization": "Utilization (ρ)",
+    "p0": "Empty (P₀)",
+    "erlangC": "Erlang-C",
+    "lq": "In Queue (Lq)",
+    "l": "In System (L)",
+    "wqMin": "Wait Wq (min)",
+    "wMin": "Total W (min)",
+    "waitDelta": "Wq Reduction",
+    "slaPct": "SLA Level",
+    "totalCost": "Total Cost",
+    "status": "Status"
+  },
+  "risk": {
+    "title": "Operational Wait & SLA Risk Matrix (Risk EMV — ISO 31000)",
+    "subtitle": "Quantifies expected monetary exposure across queue overload and SLA breach risk scenarios",
+    "addEvent": "Add Risk Event",
+    "eventLabel": "Risk Scenario",
+    "probability": "Probability (P)",
+    "impact": "Financial Impact",
+    "emv": "Expected Exposure (EMV)",
+    "totalEmv": "Total Operational Risk Exposure (EMV)",
+    "probSum": "Probability Sum (ΣP)"
+  },
+  "chkRules": {
+    "CHK-QUE-01": "Positive Arrival & Service Rates (λ > 0, μ > 0)",
+    "CHK-QUE-02": "Integer Server Count & Model Parity (c ∈ ℤ⁺)",
+    "CHK-QUE-03": "Critical Steady-State Stability Guard (ρ = λ / cμ < 1)",
+    "CHK-QUE-04": "Input Completeness & Non-Negative Cost/SLA Bounds",
+    "CHK-QUE-05": "Risk Matrix Probability Normalization & Non-Negative Impact",
+    "CHK-QUE-06": "Critical Bottleneck Congestion Alert (ρ < 85%)",
+    "CHK-QUE-07": "SLA Wait-Time & Service Level Guard",
+    "CHK-QUE-08": "Erlang-C Numerical Safety & Staffing Efficiency",
+    "CHK-QUE-09": "Rate Time-Unit Parity & System Capacity Guard (K ≥ c)"
+  }
+}
